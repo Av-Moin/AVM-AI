@@ -1,59 +1,62 @@
 import React, { useEffect, useRef, useMemo } from 'react';
-import { View, StyleSheet, Animated, Dimensions, Platform } from 'react-native';
+import { View, StyleSheet, Animated, Dimensions, Easing } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS } from '../constants/theme';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 interface ParticleProps {
-  delay: number;
   size: number;
   startX: number;
   startY: number;
-  duration: number;
+  delay: number;
 }
 
-const Particle: React.FC<ParticleProps> = React.memo(({ delay, size, startX, startY, duration }) => {
+const Particle: React.FC<ParticleProps> = React.memo(({ size, startX, startY, delay }) => {
   const opacity = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(0)).current;
-  const translateX = useRef(new Animated.Value(0)).current;
+  const scale = useRef(new Animated.Value(0.5)).current;
 
   useEffect(() => {
     const animate = () => {
       opacity.setValue(0);
-      translateY.setValue(0);
-      translateX.setValue(0);
+      scale.setValue(0.5);
 
       Animated.sequence([
         Animated.delay(delay),
         Animated.parallel([
           Animated.sequence([
             Animated.timing(opacity, {
-              toValue: 0.6,
-              duration: duration * 0.3,
+              toValue: 0.8,
+              duration: 2000,
               useNativeDriver: true,
             }),
             Animated.timing(opacity, {
-              toValue: 0,
-              duration: duration * 0.7,
+              toValue: 0.2,
+              duration: 3000,
               useNativeDriver: true,
             }),
           ]),
-          Animated.timing(translateY, {
-            toValue: -SCREEN_HEIGHT * 0.5,
-            duration: duration,
-            useNativeDriver: true,
-          }),
-          Animated.timing(translateX, {
-            toValue: (Math.random() - 0.5) * 100,
-            duration: duration,
-            useNativeDriver: true,
-          }),
+          Animated.sequence([
+            Animated.timing(scale, {
+              toValue: 1.2,
+              duration: 2500,
+              useNativeDriver: true,
+            }),
+            Animated.timing(scale, {
+              toValue: 0.6,
+              duration: 2500,
+              useNativeDriver: true,
+            }),
+          ]),
         ]),
       ]).start(() => animate());
     };
 
     animate();
+    return () => {
+      opacity.stopAnimation();
+      scale.stopAnimation();
+    };
   }, []);
 
   return (
@@ -67,7 +70,7 @@ const Particle: React.FC<ParticleProps> = React.memo(({ delay, size, startX, sta
           left: startX,
           top: startY,
           opacity,
-          transform: [{ translateY }, { translateX }],
+          transform: [{ scale }],
         },
       ]}
     />
@@ -79,26 +82,25 @@ interface GradientBackgroundProps {
   showParticles?: boolean;
 }
 
-export const GradientBackground: React.FC<GradientBackgroundProps> = ({ 
-  children, 
-  showParticles = true 
+export const GradientBackground: React.FC<GradientBackgroundProps> = ({
+  children,
+  showParticles = true,
 }) => {
   const particles = useMemo(() => {
-    if (!showParticles || Platform.OS === 'web') return [];
-    return Array.from({ length: 15 }, (_, i) => ({
+    if (!showParticles) return [];
+    return Array.from({ length: 25 }, (_, i) => ({
       id: i,
-      delay: Math.random() * 5000,
       size: Math.random() * 4 + 2,
       startX: Math.random() * SCREEN_WIDTH,
-      startY: SCREEN_HEIGHT * 0.7 + Math.random() * SCREEN_HEIGHT * 0.3,
-      duration: 8000 + Math.random() * 4000,
+      startY: Math.random() * SCREEN_HEIGHT,
+      delay: Math.random() * 3000,
     }));
   }, [showParticles]);
 
   return (
     <View style={styles.container}>
       <LinearGradient
-        colors={[COLORS.gradientStart, COLORS.gradientMiddle, COLORS.gradientEnd]}
+        colors={[COLORS.backgroundDark, COLORS.background, COLORS.backgroundLight]}
         locations={[0, 0.5, 1]}
         style={StyleSheet.absoluteFillObject}
       />
@@ -116,7 +118,7 @@ const styles = StyleSheet.create({
   },
   particle: {
     position: 'absolute',
-    backgroundColor: COLORS.accent,
+    backgroundColor: COLORS.primary,
   },
 });
 

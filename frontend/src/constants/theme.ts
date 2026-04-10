@@ -1,51 +1,54 @@
-// Av Moin AI Premium Theme Constants
+// Av Moin AI Theme - Matching Reference Design
 export const COLORS = {
-  // Primary colors
-  primary: '#15343F',
-  primaryDark: '#0A1A20',
-  primaryLight: '#1E4654',
+  // Background colors
+  background: '#0A1929',
+  backgroundDark: '#061220',
+  backgroundLight: '#0F2438',
   
-  // Accent colors
-  accent: '#00D4FF',
-  accentLight: '#4DE8FF',
-  accentDark: '#00A3C4',
-  accentGlow: 'rgba(0, 212, 255, 0.3)',
+  // Primary/Accent
+  primary: '#00D4FF',
+  primaryLight: '#4DE8FF',
+  primaryDark: '#00A3C4',
+  primaryGlow: 'rgba(0, 212, 255, 0.3)',
   
-  // Gradient colors
-  gradientStart: '#0A1A20',
-  gradientMiddle: '#15343F',
-  gradientEnd: '#1E4654',
+  // Secondary (purple/violet)
+  secondary: '#7B68EE',
+  secondaryLight: '#9B8BFF',
   
-  // Text colors
+  // Teal rings
+  tealRing: '#1A4D5C',
+  tealRingLight: '#2A6070',
+  tealRingDark: '#0D3040',
+  
+  // Text
   textPrimary: '#FFFFFF',
   textSecondary: 'rgba(255, 255, 255, 0.7)',
   textMuted: 'rgba(255, 255, 255, 0.4)',
+  textCyan: '#00D4FF',
   
-  // Glass effect
-  glassBg: 'rgba(255, 255, 255, 0.08)',
-  glassBorder: 'rgba(255, 255, 255, 0.12)',
-  glassHighlight: 'rgba(255, 255, 255, 0.15)',
+  // Glass cards
+  cardBg: 'rgba(20, 40, 55, 0.6)',
+  cardBorder: 'rgba(0, 212, 255, 0.15)',
+  cardBorderHighlight: 'rgba(0, 212, 255, 0.4)',
   
-  // Status colors
+  // Input
+  inputBg: 'rgba(20, 40, 55, 0.8)',
+  inputBorder: 'rgba(0, 212, 255, 0.2)',
+  
+  // Status
   success: '#00E676',
   error: '#FF5252',
   warning: '#FFB74D',
-  info: '#64B5F6',
   
   // Chat bubbles
   userBubble: 'rgba(0, 212, 255, 0.15)',
-  userBubbleBorder: 'rgba(0, 212, 255, 0.25)',
-  aiBubble: 'rgba(255, 255, 255, 0.08)',
-  aiBubbleBorder: 'rgba(255, 255, 255, 0.12)',
-  
-  // Input
-  inputBg: 'rgba(255, 255, 255, 0.06)',
-  inputBorder: 'rgba(255, 255, 255, 0.1)',
-  inputFocusBorder: 'rgba(0, 212, 255, 0.5)',
+  userBubbleBorder: 'rgba(0, 212, 255, 0.3)',
+  aiBubble: 'rgba(20, 40, 55, 0.8)',
+  aiBubbleBorder: 'rgba(255, 255, 255, 0.1)',
   
   // Overlay
-  overlay: 'rgba(0, 0, 0, 0.5)',
-  modalBg: 'rgba(21, 52, 63, 0.95)',
+  overlay: 'rgba(6, 18, 32, 0.9)',
+  drawerBg: 'rgba(10, 25, 41, 0.98)',
 };
 
 export const SPACING = {
@@ -58,9 +61,6 @@ export const SPACING = {
 };
 
 export const FONTS = {
-  regular: 'System',
-  medium: 'System',
-  bold: 'System',
   sizes: {
     xs: 11,
     sm: 13,
@@ -69,6 +69,7 @@ export const FONTS = {
     xl: 22,
     xxl: 28,
     title: 34,
+    large: 48,
   },
 };
 
@@ -79,35 +80,4 @@ export const BORDER_RADIUS = {
   xl: 20,
   xxl: 28,
   full: 9999,
-};
-
-export const SHADOWS = {
-  small: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  medium: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  large: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.25,
-    shadowRadius: 16,
-    elevation: 8,
-  },
-  glow: {
-    shadowColor: COLORS.accent,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    elevation: 6,
-  },
 };

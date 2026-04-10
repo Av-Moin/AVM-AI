@@ -12,33 +12,20 @@ export const TypingIndicator: React.FC = () => {
       return Animated.loop(
         Animated.sequence([
           Animated.delay(delay),
-          Animated.timing(dot, {
-            toValue: 1,
-            duration: 400,
-            useNativeDriver: true,
-          }),
-          Animated.timing(dot, {
-            toValue: 0.3,
-            duration: 400,
-            useNativeDriver: true,
-          }),
+          Animated.timing(dot, { toValue: 1, duration: 400, useNativeDriver: true }),
+          Animated.timing(dot, { toValue: 0.3, duration: 400, useNativeDriver: true }),
         ])
       );
     };
 
-    const anim1 = animateDot(dot1, 0);
-    const anim2 = animateDot(dot2, 200);
-    const anim3 = animateDot(dot3, 400);
+    const a1 = animateDot(dot1, 0);
+    const a2 = animateDot(dot2, 200);
+    const a3 = animateDot(dot3, 400);
+    a1.start();
+    a2.start();
+    a3.start();
 
-    anim1.start();
-    anim2.start();
-    anim3.start();
-
-    return () => {
-      anim1.stop();
-      anim2.stop();
-      anim3.stop();
-    };
+    return () => { a1.stop(); a2.stop(); a3.stop(); };
   }, []);
 
   return (
@@ -73,7 +60,7 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: COLORS.accent,
+    backgroundColor: COLORS.primary,
     marginHorizontal: 3,
   },
 });

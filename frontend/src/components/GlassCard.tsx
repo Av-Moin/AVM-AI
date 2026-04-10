@@ -1,27 +1,27 @@
 import React from 'react';
 import { View, StyleSheet, ViewStyle } from 'react-native';
-import { COLORS, BORDER_RADIUS, SHADOWS } from '../constants/theme';
+import { COLORS, BORDER_RADIUS } from '../constants/theme';
 
 interface GlassCardProps {
   children: React.ReactNode;
   style?: ViewStyle;
-  highlight?: boolean;
   noPadding?: boolean;
+  highlighted?: boolean;
 }
 
-export const GlassCard: React.FC<GlassCardProps> = ({ 
-  children, 
+export const GlassCard: React.FC<GlassCardProps> = ({
+  children,
   style,
-  highlight = false,
   noPadding = false,
+  highlighted = false,
 }) => {
   return (
-    <View 
+    <View
       style={[
-        styles.container, 
-        highlight && styles.highlight,
+        styles.container,
+        highlighted && styles.highlighted,
         noPadding && styles.noPadding,
-        style
+        style,
       ]}
     >
       {children}
@@ -31,16 +31,14 @@ export const GlassCard: React.FC<GlassCardProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: COLORS.glassBg,
+    backgroundColor: COLORS.cardBg,
     borderWidth: 1,
-    borderColor: COLORS.glassBorder,
+    borderColor: COLORS.cardBorder,
     borderRadius: BORDER_RADIUS.lg,
     padding: 16,
-    ...SHADOWS.small,
   },
-  highlight: {
-    borderColor: COLORS.accentGlow,
-    backgroundColor: COLORS.glassHighlight,
+  highlighted: {
+    borderColor: COLORS.cardBorderHighlight,
   },
   noPadding: {
     padding: 0,

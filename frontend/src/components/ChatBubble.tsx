@@ -1,5 +1,5 @@
-import React, { memo, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image, Animated, Dimensions } from 'react-native';
+import React, { memo } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Image, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { COLORS, SPACING, FONTS, BORDER_RADIUS } from '../constants/theme';
@@ -11,69 +11,32 @@ interface ChatBubbleProps {
   content: string;
   isUser: boolean;
   imageUrl?: string;
-  isNew?: boolean;
   onCopy?: () => void;
 }
 
-export const ChatBubble: React.FC<ChatBubbleProps> = memo(({ 
-  content, 
-  isUser, 
+export const ChatBubble: React.FC<ChatBubbleProps> = memo(({
+  content,
+  isUser,
   imageUrl,
-  isNew = false,
-  onCopy 
+  onCopy,
 }) => {
-  const fadeAnim = useRef(new Animated.Value(isNew ? 0 : 1)).current;
-  const slideAnim = useRef(new Animated.Value(isNew ? 20 : 0)).current;
-
-  useEffect(() => {
-    if (isNew) {
-      Animated.parallel([
-        Animated.timing(fadeAnim, {
-          toValue: 1,
-          duration: 300,
-          useNativeDriver: true,
-        }),
-        Animated.timing(slideAnim, {
-          toValue: 0,
-          duration: 300,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    }
-  }, [isNew]);
-
   const handleCopy = async () => {
     await Clipboard.setStringAsync(content);
     onCopy?.();
   };
 
   return (
-    <Animated.View 
-      style={[
-        styles.container, 
-        isUser ? styles.userContainer : styles.aiContainer,
-        {
-          opacity: fadeAnim,
-          transform: [{ translateY: slideAnim }],
-        }
-      ]}
-    >
+    <View style={[styles.container, isUser ? styles.userContainer : styles.aiContainer]}>
       <View style={[styles.bubble, isUser ? styles.userBubble : styles.aiBubble]}>
         {imageUrl && (
           <View style={styles.imageContainer}>
-            <Image 
-              source={{ uri: imageUrl }} 
-              style={styles.image}
-              resizeMode="cover"
-            />
+            <Image source={{ uri: imageUrl }} style={styles.image} resizeMode="cover" />
           </View>
         )}
-        <Text style={[styles.text, isUser ? styles.userText : styles.aiText]}>
-          {content}
-        </Text>
+        <Text style={styles.text}>{content}</Text>
         {!isUser && (
-          <TouchableOpacity 
-            onPress={handleCopy} 
+          <TouchableOpacity
+            onPress={handleCopy}
             style={styles.copyButton}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
@@ -81,7 +44,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = memo(({
           </TouchableOpacity>
         )}
       </View>
-    </Animated.View>
+    </View>
   );
 });
 
@@ -101,29 +64,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm + 2,
     borderRadius: BORDER_RADIUS.xl,
-    position: 'relative',
   },
   userBubble: {
     backgroundColor: COLORS.userBubble,
-    borderBottomRightRadius: SPACING.xs,
     borderWidth: 1,
     borderColor: COLORS.userBubbleBorder,
+    borderBottomRightRadius: SPACING.xs,
   },
   aiBubble: {
     backgroundColor: COLORS.aiBubble,
-    borderBottomLeftRadius: SPACING.xs,
     borderWidth: 1,
     borderColor: COLORS.aiBubbleBorder,
+    borderBottomLeftRadius: SPACING.xs,
   },
   text: {
+    color: COLORS.textPrimary,
     fontSize: FONTS.sizes.md,
     lineHeight: 22,
-  },
-  userText: {
-    color: COLORS.textPrimary,
-  },
-  aiText: {
-    color: COLORS.textPrimary,
   },
   imageContainer: {
     marginBottom: SPACING.sm,
