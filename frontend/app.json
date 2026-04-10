@@ -1,0 +1,67 @@
+{
+  "expo": {
+    "name": "Av Moin AI",
+    "slug": "av-moin-ai",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "avmoinai",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Record voice messages for AI chat",
+        "NSCameraUsageDescription": "Take photos for image analysis",
+        "NSPhotoLibraryUsageDescription": "Select images for AI analysis",
+        "NSSpeechRecognitionUsageDescription": "Transcribe voice to text"
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundColor": "#15343F"
+      },
+      "edgeToEdgeEnabled": true,
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#15343F"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Select images for AI analysis",
+          "cameraPermission": "Take photos for image analysis"
+        }
+      ],
+      [
+        "expo-av",
+        {
+          "microphonePermission": "Record voice messages for AI chat"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
