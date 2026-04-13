@@ -29,7 +29,7 @@ import { AnimatedLogo } from '../src/components/AnimatedLogo';
 import { GlassCard } from '../src/components/GlassCard';
 import { ChatBubble } from '../src/components/ChatBubble';
 import { TypingIndicator } from '../src/components/TypingIndicator';
-import { COLORS, SPACING, FONTS, BORDER_RADIUS } from '../src/constants/theme';
+import { COLORS, SPACING, FONTS, BORDER_RADIUS, SHADOWS, VOICE_OPTIONS } from '../src/constants/theme';
 
 const APP_LOGO = 'https://customer-assets.emergentagent.com/job_e02b9589-9e1e-4a2d-bc03-21e1fc5f1b28/artifacts/qnqw0tos_F7A1B863-9E53-41FA-BC87-B622D901A324.jpeg';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -39,12 +39,15 @@ interface Message {
   role: 'user' | 'assistant';
   content: string;
   imageUrl?: string;
+  isNew?: boolean;
 }
 
-interface ChatHistory {
+interface ChatSession {
   id: string;
   title: string;
-  date: string;
+  preview: string;
+  timestamp: Date;
+  messages: Message[];
 }
 
 export default function HomeScreen() {
@@ -63,12 +66,22 @@ export default function HomeScreen() {
   const [recording, setRecording] = useState<Audio.Recording | null>(null);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [showDrawer, setShowDrawer] = useState(false);
+  const [selectedVoice, setSelectedVoice] = useState(VOICE_OPTIONS[0]);
   const [isMuted, setIsMuted] = useState(false);
-  const [chatHistory] = useState<ChatHistory[]>([
-    { id: '1', title: 'New Chat', date: new Date().toLocaleDateString() },
-  ]);
-  const sessionId = useRef(`session_${Date.now()}`).current;
+  const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
+  const [currentSessionId, setCurrentSessionId] = useState(`session_${Date.now()}`);
+  
   const drawerAnim = useRef(new Animated.Value(-SCREEN_WIDTH * 0.85)).current;
+  const screenFadeAnim = useRef(new Animated.Value(0)).current;
+
+  // Fade in on mount
+  useEffect(() => {
+    Animated.timing(screenFadeAnim, {
+      toValue: 1,
+      duration: 400,
+      useNativeDriver: true,
+    }).start();
+  }, []);
 
   // Request permissions
   useEffect(() => {
@@ -86,7 +99,8 @@ export default function HomeScreen() {
     Animated.spring(drawerAnim, {
       toValue: showDrawer ? 0 : -SCREEN_WIDTH * 0.85,
       useNativeDriver: true,
-      friction: 8,
+      friction: 10,
+      tension: 50,
     }).start();
   }, [showDrawer]);
 
@@ -98,6 +112,24 @@ export default function HomeScreen() {
     setMessages(prev => [...prev, message]);
     scrollToBottom();
   }, [scrollToBottom]);
+
+  const generateChatTitle = useCallback((firstMessage: string) => {
+    const words = firstMessage.split(' ').slice(0, 5).join(' ');
+    return words.length > 30 ? words.substring(0, 30) + '...' : words;
+  }, []);
+
+  const getTimeAgo = useCallback((date: Date) => {
+    const now = new Date();
+    const diff = now.getTime() - date.getTime();
+    const minutes = Math.floor(diff / 60000);
+    const hours = Math.floor(diff / 3600000);
+    const days = Math.floor(diff / 86400000);
+    
+    if (minutes < 1) return 'Just now';
+    if (minutes < 60) return `${minutes} min ago`;
+    if (hours < 24) return `${hours} hour${hours > 1 ? 's' : ''} ago`;
+    return `${days} day${days > 1 ? 's' : ''} ago`;
+  }, []);
 
   const handleSend = useCallback(async () => {
     const text = inputText.trim();
@@ -112,8 +144,22 @@ export default function HomeScreen() {
       role: 'user',
       content: text || 'Analyze this image',
       imageUrl: selectedImage || undefined,
+      isNew: true,
     };
     addMessage(userMessage);
+    
+    // Save to chat history
+    if (messages.length === 0) {
+      const newSession: ChatSession = {
+        id: currentSessionId,
+        title: generateChatTitle(text),
+        preview: text,
+        timestamp: new Date(),
+        messages: [userMessage],
+      };
+      setChatSessions(prev => [newSession, ...prev]);
+    }
+    
     setInputText('');
     const imageToSend = selectedImage;
     setSelectedImage(null);
@@ -123,7 +169,7 @@ export default function HomeScreen() {
         /image|picture|photo|illustration|art|drawing|portrait|landscape/i.test(text);
 
       if (isImageRequest && !imageToSend) {
-        const response = await apiClient.generateImage(text, sessionId);
+        const response = await apiClient.generateImage(text, currentSessionId);
         const aiMessage: Message = {
           id: `ai_${Date.now()}`,
           role: 'assistant',
@@ -131,20 +177,27 @@ export default function HomeScreen() {
             ? (response.description || 'Here\'s your generated image:')
             : 'I couldn\'t generate that image. Please try a different description.',
           imageUrl: response.success ? response.image_base64 : undefined,
+          isNew: true,
         };
         addMessage(aiMessage);
       } else {
         const imageBase64 = imageToSend?.replace(/^data:image\/\w+;base64,/, '');
-        const response = await apiClient.chat(text, sessionId, imageBase64);
+        const response = await apiClient.chat(text, currentSessionId, imageBase64);
         const aiMessage: Message = {
           id: `ai_${Date.now()}`,
           role: 'assistant',
           content: response.response,
+          isNew: true,
         };
         addMessage(aiMessage);
 
+        // Speak response if not muted
         if (!isMuted && Platform.OS !== 'web' && response.response.length < 500) {
-          Speech.speak(response.response, { rate: 0.9, pitch: 1.0, language: 'en-US' });
+          Speech.speak(response.response, { 
+            rate: 0.9, 
+            pitch: 1.0, 
+            language: 'en-US',
+          });
         }
       }
     } catch (error) {
@@ -152,15 +205,15 @@ export default function HomeScreen() {
         id: `error_${Date.now()}`,
         role: 'assistant',
         content: 'Sorry, something went wrong. Please try again.',
+        isNew: true,
       });
     } finally {
       setIsLoading(false);
     }
-  }, [inputText, selectedImage, isLoading, sessionId, addMessage, isMuted]);
+  }, [inputText, selectedImage, isLoading, currentSessionId, addMessage, isMuted, messages.length, generateChatTitle]);
 
   const handleMicPress = useCallback(async () => {
     if (isRecording) {
-      // Stop recording
       if (Platform.OS === 'web') {
         const mediaRecorder = (window as any).__mediaRecorder;
         if (mediaRecorder) {
@@ -195,7 +248,6 @@ export default function HomeScreen() {
         }
       }
     } else {
-      // Start recording
       try {
         if (Platform.OS === 'web') {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -258,6 +310,13 @@ export default function HomeScreen() {
 
   const handleNewChat = useCallback(() => {
     setMessages([]);
+    setCurrentSessionId(`session_${Date.now()}`);
+    setShowDrawer(false);
+  }, []);
+
+  const loadChatSession = useCallback((session: ChatSession) => {
+    setMessages(session.messages);
+    setCurrentSessionId(session.id);
     setShowDrawer(false);
   }, []);
 
@@ -268,17 +327,29 @@ export default function HomeScreen() {
 
   const renderWelcome = () => (
     <View style={styles.welcomeContainer}>
-      <AnimatedLogo size={100} showRings={true} />
+      <AnimatedLogo size={100} showRings={true} showGlow={true} />
       <Text style={styles.welcomeTitle}>Hi {userName}!</Text>
       <Text style={styles.welcomeSubtitle}>Your intelligent assistant is ready to help</Text>
       <View style={styles.quickActions}>
-        <TouchableOpacity style={styles.quickAction} onPress={() => setInputText('Ask me anything')}>
+        <TouchableOpacity 
+          style={styles.quickAction} 
+          onPress={() => setInputText('Ask me anything')}
+          activeOpacity={0.7}
+        >
           <Text style={styles.quickActionText}>Ask me anything</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.quickAction} onPress={() => setInputText('Generate an image of ')}>
+        <TouchableOpacity 
+          style={styles.quickAction} 
+          onPress={() => setInputText('Generate an image of ')}
+          activeOpacity={0.7}
+        >
           <Text style={styles.quickActionText}>Generate images</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.quickAction} onPress={handleMicPress}>
+        <TouchableOpacity 
+          style={styles.quickAction} 
+          onPress={handleMicPress}
+          activeOpacity={0.7}
+        >
           <Text style={styles.quickActionText}>Voice chat</Text>
         </TouchableOpacity>
       </View>
@@ -290,6 +361,7 @@ export default function HomeScreen() {
       content={item.content}
       isUser={item.role === 'user'}
       imageUrl={item.imageUrl}
+      isNew={item.isNew}
     />
   ), []);
 
@@ -297,7 +369,7 @@ export default function HomeScreen() {
     <Modal visible={showDrawer} transparent animationType="none">
       <TouchableOpacity style={styles.drawerOverlay} activeOpacity={1} onPress={() => setShowDrawer(false)}>
         <Animated.View style={[styles.drawer, { transform: [{ translateX: drawerAnim }] }]}>
-          <TouchableOpacity activeOpacity={1} onPress={() => {}}>
+          <TouchableOpacity activeOpacity={1} style={styles.drawerTouchable}>
             <View style={[styles.drawerContent, { paddingTop: insets.top + SPACING.md }]}>
               {/* Close button */}
               <TouchableOpacity style={styles.drawerClose} onPress={() => setShowDrawer(false)}>
@@ -312,6 +384,12 @@ export default function HomeScreen() {
                 <Text style={styles.drawerUserName}>{userName}</Text>
               </View>
 
+              {/* New Chat Button */}
+              <TouchableOpacity style={styles.newChatButton} onPress={handleNewChat} activeOpacity={0.7}>
+                <Ionicons name="add-circle" size={22} color={COLORS.primary} />
+                <Text style={styles.newChatText}>New Chat</Text>
+              </TouchableOpacity>
+
               {/* Search */}
               <View style={styles.searchContainer}>
                 <Ionicons name="search" size={18} color={COLORS.textMuted} />
@@ -322,38 +400,48 @@ export default function HomeScreen() {
                 />
               </View>
 
-              {/* Chat history */}
-              <ScrollView style={styles.chatHistoryList}>
-                {chatHistory.map((chat) => (
-                  <GlassCard key={chat.id} style={styles.chatHistoryItem} highlighted>
-                    <View style={styles.chatHistoryInfo}>
-                      <Text style={styles.chatHistoryTitle}>{chat.title}</Text>
-                      <Text style={styles.chatHistoryDate}>{chat.date}</Text>
-                    </View>
-                    <View style={styles.chatHistoryActions}>
-                      <TouchableOpacity style={styles.chatHistoryAction}>
-                        <Ionicons name="pin-outline" size={18} color={COLORS.textSecondary} />
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.chatHistoryAction}>
-                        <Ionicons name="pencil-outline" size={18} color={COLORS.textSecondary} />
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.chatHistoryAction}>
-                        <Ionicons name="trash-outline" size={18} color={COLORS.error} />
-                      </TouchableOpacity>
-                    </View>
-                  </GlassCard>
-                ))}
+              {/* Recent Chats */}
+              <Text style={styles.sectionLabel}>RECENT CHATS</Text>
+              <ScrollView style={styles.chatHistoryList} showsVerticalScrollIndicator={false}>
+                {chatSessions.length === 0 ? (
+                  <View style={styles.emptyState}>
+                    <Ionicons name="chatbubbles-outline" size={40} color={COLORS.textMuted} />
+                    <Text style={styles.emptyStateText}>No recent chats</Text>
+                  </View>
+                ) : (
+                  chatSessions.map((session) => (
+                    <TouchableOpacity 
+                      key={session.id} 
+                      style={styles.chatHistoryItem}
+                      onPress={() => loadChatSession(session)}
+                      activeOpacity={0.7}
+                    >
+                      <View style={styles.chatHistoryIcon}>
+                        <Ionicons name="chatbubble-outline" size={18} color={COLORS.primary} />
+                      </View>
+                      <View style={styles.chatHistoryInfo}>
+                        <Text style={styles.chatHistoryTitle} numberOfLines={1}>{session.title}</Text>
+                        <Text style={styles.chatHistoryTime}>{getTimeAgo(session.timestamp)}</Text>
+                      </View>
+                      <View style={styles.chatHistoryActions}>
+                        <TouchableOpacity style={styles.chatHistoryAction}>
+                          <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.textMuted} />
+                        </TouchableOpacity>
+                      </View>
+                    </TouchableOpacity>
+                  ))
+                )}
               </ScrollView>
 
               {/* Bottom actions */}
               <View style={[styles.drawerBottom, { paddingBottom: insets.bottom + SPACING.md }]}>
-                <TouchableOpacity style={styles.drawerBottomItem}>
-                  <Ionicons name="sunny-outline" size={22} color={COLORS.textSecondary} />
-                  <Text style={styles.drawerBottomText}>Light Mode</Text>
-                </TouchableOpacity>
                 <TouchableOpacity style={styles.drawerBottomItem} onPress={() => { setShowDrawer(false); router.push('/profile'); }}>
                   <Ionicons name="person-outline" size={22} color={COLORS.primary} />
                   <Text style={styles.drawerBottomText}>Profile</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.drawerBottomItem}>
+                  <Ionicons name="settings-outline" size={22} color={COLORS.textSecondary} />
+                  <Text style={styles.drawerBottomText}>Settings</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.drawerBottomItem} onPress={handleLogout}>
                   <Ionicons name="log-out-outline" size={22} color={COLORS.error} />
@@ -368,122 +456,128 @@ export default function HomeScreen() {
   );
 
   return (
-    <GradientBackground showParticles={true}>
-      <KeyboardAvoidingView
-        style={styles.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        {/* Header */}
-        <View style={[styles.header, { paddingTop: insets.top + SPACING.sm }]}>
-          <TouchableOpacity onPress={() => setShowDrawer(true)} style={styles.headerButton}>
-            <Ionicons name="menu" size={26} color={COLORS.primary} />
-          </TouchableOpacity>
+    <Animated.View style={[styles.animatedContainer, { opacity: screenFadeAnim }]}>
+      <GradientBackground showParticles={true}>
+        <KeyboardAvoidingView
+          style={styles.container}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          {/* Header */}
+          <View style={[styles.header, { paddingTop: insets.top + SPACING.sm }]}>
+            <TouchableOpacity onPress={() => setShowDrawer(true)} style={styles.headerButton}>
+              <Ionicons name="menu" size={26} color={COLORS.primary} />
+            </TouchableOpacity>
 
-          <View style={styles.headerCenter}>
-            <Image source={{ uri: APP_LOGO }} style={styles.headerLogo} />
-            <View>
-              <Text style={styles.headerTitle}>Av Moin AI</Text>
-              <Text style={styles.headerSubtitle}>AVM GPT 7.2</Text>
+            <View style={styles.headerCenter}>
+              <Image source={{ uri: APP_LOGO }} style={styles.headerLogo} />
+              <View>
+                <Text style={styles.headerTitle}>AVMAI</Text>
+                <Text style={styles.headerSubtitle}>AVM GPT 7.2</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity onPress={() => router.push('/profile')} style={styles.headerButton}>
+              <Ionicons name="person-outline" size={24} color={COLORS.primary} />
+            </TouchableOpacity>
+          </View>
+
+          {/* Content */}
+          {messages.length === 0 ? (
+            renderWelcome()
+          ) : (
+            <FlatList
+              ref={flatListRef}
+              data={messages}
+              renderItem={renderMessage}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={styles.messagesList}
+              showsVerticalScrollIndicator={false}
+              onContentSizeChange={scrollToBottom}
+              keyboardDismissMode="interactive"
+              keyboardShouldPersistTaps="handled"
+              ListFooterComponent={isLoading ? <TypingIndicator /> : null}
+            />
+          )}
+
+          {/* Selected image preview */}
+          {selectedImage && (
+            <View style={styles.imagePreviewContainer}>
+              <Image source={{ uri: selectedImage }} style={styles.imagePreview} />
+              <TouchableOpacity style={styles.removeImage} onPress={() => setSelectedImage(null)}>
+                <Ionicons name="close-circle" size={26} color={COLORS.error} />
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {/* Input bar - iOS style */}
+          <View style={[styles.inputBar, { paddingBottom: insets.bottom || SPACING.md }]}>
+            <View style={styles.inputRow}>
+              <TouchableOpacity style={styles.inputAction} onPress={handleCamera} activeOpacity={0.6}>
+                <Ionicons name="images-outline" size={22} color={COLORS.primary} />
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.inputAction} onPress={handleCamera} activeOpacity={0.6}>
+                <Ionicons name="camera-outline" size={22} color={COLORS.primary} />
+              </TouchableOpacity>
+
+              <View style={styles.inputContainer}>
+                <TextInput
+                  ref={inputRef}
+                  style={styles.input}
+                  placeholder="Message AVMAI..."
+                  placeholderTextColor={COLORS.textMuted}
+                  value={inputText}
+                  onChangeText={setInputText}
+                  multiline
+                  maxLength={2000}
+                  editable={!isLoading}
+                />
+              </View>
+
+              <TouchableOpacity
+                style={[styles.inputAction, isRecording && styles.recordingActive]}
+                onPress={handleMicPress}
+                activeOpacity={0.6}
+              >
+                <Ionicons
+                  name={isRecording ? 'stop' : 'mic-outline'}
+                  size={22}
+                  color={isRecording ? '#FFF' : COLORS.primary}
+                />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.inputAction}
+                onPress={() => setIsMuted(!isMuted)}
+                activeOpacity={0.6}
+              >
+                <Ionicons
+                  name={isMuted ? 'volume-mute-outline' : 'volume-high-outline'}
+                  size={22}
+                  color={isMuted ? COLORS.textMuted : COLORS.textSecondary}
+                />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.sendButton, (!inputText.trim() && !selectedImage) && styles.sendButtonDisabled]}
+                onPress={handleSend}
+                disabled={(!inputText.trim() && !selectedImage) || isLoading}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="arrow-up" size={20} color="#FFF" />
+              </TouchableOpacity>
             </View>
           </View>
 
-          <TouchableOpacity onPress={() => router.push('/profile')} style={styles.headerButton}>
-            <Ionicons name="person-outline" size={24} color={COLORS.primary} />
-          </TouchableOpacity>
-        </View>
-
-        {/* Content */}
-        {messages.length === 0 ? (
-          renderWelcome()
-        ) : (
-          <FlatList
-            ref={flatListRef}
-            data={messages}
-            renderItem={renderMessage}
-            keyExtractor={(item) => item.id}
-            contentContainerStyle={styles.messagesList}
-            showsVerticalScrollIndicator={false}
-            onContentSizeChange={scrollToBottom}
-            keyboardDismissMode="interactive"
-            keyboardShouldPersistTaps="handled"
-            ListFooterComponent={isLoading ? <TypingIndicator /> : null}
-          />
-        )}
-
-        {/* Selected image preview */}
-        {selectedImage && (
-          <View style={styles.imagePreviewContainer}>
-            <Image source={{ uri: selectedImage }} style={styles.imagePreview} />
-            <TouchableOpacity style={styles.removeImage} onPress={() => setSelectedImage(null)}>
-              <Ionicons name="close-circle" size={24} color={COLORS.error} />
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Input bar */}
-        <View style={[styles.inputBar, { paddingBottom: insets.bottom || SPACING.md }]}>
-          <View style={styles.inputRow}>
-            <TouchableOpacity style={styles.inputAction} onPress={handleCamera}>
-              <Ionicons name="images-outline" size={22} color={COLORS.primary} />
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.inputAction} onPress={handleCamera}>
-              <Ionicons name="camera-outline" size={22} color={COLORS.primary} />
-            </TouchableOpacity>
-
-            <View style={styles.inputContainer}>
-              <TextInput
-                ref={inputRef}
-                style={styles.input}
-                placeholder="Message Av Moin AI..."
-                placeholderTextColor={COLORS.textMuted}
-                value={inputText}
-                onChangeText={setInputText}
-                multiline
-                maxLength={2000}
-                editable={!isLoading}
-              />
-            </View>
-
-            <TouchableOpacity
-              style={[styles.inputAction, isRecording && styles.recordingActive]}
-              onPress={handleMicPress}
-            >
-              <Ionicons
-                name={isRecording ? 'stop' : 'mic-outline'}
-                size={22}
-                color={isRecording ? COLORS.error : COLORS.primary}
-              />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.inputAction}
-              onPress={() => setIsMuted(!isMuted)}
-            >
-              <Ionicons
-                name={isMuted ? 'volume-mute-outline' : 'volume-high-outline'}
-                size={22}
-                color={COLORS.textSecondary}
-              />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.sendButton, (!inputText.trim() && !selectedImage) && styles.sendButtonDisabled]}
-              onPress={handleSend}
-              disabled={(!inputText.trim() && !selectedImage) || isLoading}
-            >
-              <Ionicons name="send" size={18} color="#FFF" />
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Drawer */}
-        {renderDrawer()}
-      </KeyboardAvoidingView>
-    </GradientBackground>
+          {/* Drawer */}
+          {renderDrawer()}
+        </KeyboardAvoidingView>
+      </GradientBackground>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
+  animatedContainer: { flex: 1 },
   container: { flex: 1 },
   header: {
     flexDirection: 'row',
@@ -494,10 +588,23 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: COLORS.cardBorder,
   },
-  headerButton: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
+  headerButton: { 
+    width: 44, 
+    height: 44, 
+    justifyContent: 'center', 
+    alignItems: 'center',
+    borderRadius: 22,
+  },
   headerCenter: { flexDirection: 'row', alignItems: 'center' },
-  headerLogo: { width: 36, height: 36, borderRadius: 10, marginRight: SPACING.sm },
-  headerTitle: { fontSize: FONTS.sizes.lg, fontWeight: '600', color: COLORS.textPrimary },
+  headerLogo: { 
+    width: 38, 
+    height: 38, 
+    borderRadius: 12, 
+    marginRight: SPACING.sm,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+  },
+  headerTitle: { fontSize: FONTS.sizes.lg, fontWeight: '700', color: COLORS.textPrimary, letterSpacing: 1 },
   headerSubtitle: { fontSize: FONTS.sizes.xs, color: COLORS.textMuted },
 
   welcomeContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: SPACING.lg },
@@ -509,8 +616,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
     borderRadius: BORDER_RADIUS.xxl,
-    paddingVertical: SPACING.sm,
+    paddingVertical: SPACING.sm + 2,
     paddingHorizontal: SPACING.lg,
+    ...SHADOWS.small,
   },
   quickActionText: { color: COLORS.textPrimary, fontSize: FONTS.sizes.md },
 
@@ -525,18 +633,23 @@ const styles = StyleSheet.create({
     paddingTop: SPACING.sm,
     borderTopWidth: 1,
     borderTopColor: COLORS.cardBorder,
-    backgroundColor: COLORS.cardBg,
+    backgroundColor: COLORS.backgroundGlass,
   },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: SPACING.xs },
   inputAction: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: COLORS.inputBg,
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.inputBorder,
   },
-  recordingActive: { backgroundColor: 'rgba(255, 82, 82, 0.2)' },
+  recordingActive: { 
+    backgroundColor: COLORS.error,
+    borderColor: COLORS.error,
+  },
   inputContainer: {
     flex: 1,
     backgroundColor: COLORS.inputBg,
@@ -544,28 +657,34 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.inputBorder,
     paddingHorizontal: SPACING.md,
-    paddingVertical: Platform.OS === 'ios' ? SPACING.sm : 2,
-    minHeight: 44,
+    paddingVertical: Platform.OS === 'ios' ? SPACING.sm + 2 : 4,
+    minHeight: 46,
     maxHeight: 120,
     justifyContent: 'center',
+    ...SHADOWS.small,
   },
   input: {
     color: COLORS.textPrimary,
     fontSize: FONTS.sizes.md,
+    lineHeight: 20,
     ...(Platform.OS === 'web' ? { outlineStyle: 'none' as any } : {}),
   },
   sendButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: COLORS.primary,
     justifyContent: 'center',
     alignItems: 'center',
+    ...SHADOWS.glow,
   },
-  sendButtonDisabled: { backgroundColor: COLORS.inputBg },
+  sendButtonDisabled: { 
+    backgroundColor: COLORS.inputBg,
+    shadowOpacity: 0,
+  },
 
   // Drawer
-  drawerOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
+  drawerOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
   drawer: {
     position: 'absolute',
     left: 0,
@@ -573,42 +692,93 @@ const styles = StyleSheet.create({
     bottom: 0,
     width: SCREEN_WIDTH * 0.85,
     backgroundColor: COLORS.drawerBg,
+    borderRightWidth: 1,
+    borderRightColor: COLORS.cardBorder,
   },
+  drawerTouchable: { flex: 1 },
   drawerContent: { flex: 1, paddingHorizontal: SPACING.md },
   drawerClose: { alignSelf: 'flex-start', padding: SPACING.sm },
   drawerUser: { flexDirection: 'row', alignItems: 'center', marginTop: SPACING.md, marginBottom: SPACING.lg },
   drawerAvatar: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     backgroundColor: COLORS.tealRing,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: SPACING.md,
+    borderWidth: 2,
+    borderColor: COLORS.primary,
   },
   drawerAvatarText: { fontSize: FONTS.sizes.xl, fontWeight: '700', color: COLORS.primary },
   drawerUserName: { fontSize: FONTS.sizes.lg, fontWeight: '600', color: COLORS.textPrimary },
+
+  newChatButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.cardBg,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorderHighlight,
+    borderRadius: BORDER_RADIUS.lg,
+    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.md,
+    marginBottom: SPACING.md,
+    ...SHADOWS.small,
+  },
+  newChatText: { fontSize: FONTS.sizes.md, fontWeight: '600', color: COLORS.primary, marginLeft: SPACING.sm },
 
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: COLORS.inputBg,
-    borderRadius: BORDER_RADIUS.md,
+    borderRadius: BORDER_RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.inputBorder,
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    marginBottom: SPACING.lg,
+    paddingVertical: SPACING.sm + 2,
+    marginBottom: SPACING.md,
   },
   searchInput: { flex: 1, marginLeft: SPACING.sm, color: COLORS.textPrimary, fontSize: FONTS.sizes.md },
 
+  sectionLabel: { 
+    fontSize: FONTS.sizes.xs, 
+    fontWeight: '600', 
+    color: COLORS.textMuted, 
+    letterSpacing: 1,
+    marginBottom: SPACING.sm,
+    marginLeft: SPACING.xs,
+  },
+
   chatHistoryList: { flex: 1 },
-  chatHistoryItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: SPACING.sm },
+  emptyState: { alignItems: 'center', paddingVertical: SPACING.xxl },
+  emptyStateText: { color: COLORS.textMuted, fontSize: FONTS.sizes.md, marginTop: SPACING.sm },
+  
+  chatHistoryItem: { 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    backgroundColor: COLORS.cardBg,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    borderRadius: BORDER_RADIUS.lg,
+    padding: SPACING.md,
+    marginBottom: SPACING.sm,
+  },
+  chatHistoryIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLORS.inputBg,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: SPACING.md,
+  },
   chatHistoryInfo: { flex: 1 },
-  chatHistoryTitle: { fontSize: FONTS.sizes.md, fontWeight: '600', color: COLORS.textPrimary },
-  chatHistoryDate: { fontSize: FONTS.sizes.xs, color: COLORS.textMuted, marginTop: 2 },
-  chatHistoryActions: { flexDirection: 'row', gap: SPACING.sm },
+  chatHistoryTitle: { fontSize: FONTS.sizes.md, fontWeight: '500', color: COLORS.textPrimary },
+  chatHistoryTime: { fontSize: FONTS.sizes.xs, color: COLORS.textMuted, marginTop: 2 },
+  chatHistoryActions: { flexDirection: 'row' },
   chatHistoryAction: { padding: SPACING.xs },
 
   drawerBottom: { borderTopWidth: 1, borderTopColor: COLORS.cardBorder, paddingTop: SPACING.md },
-  drawerBottomItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: SPACING.sm },
+  drawerBottomItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: SPACING.sm + 2 },
   drawerBottomText: { fontSize: FONTS.sizes.md, color: COLORS.textPrimary, marginLeft: SPACING.md },
 });

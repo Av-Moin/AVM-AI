@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, StyleSheet, ViewStyle } from 'react-native';
-import { COLORS, BORDER_RADIUS } from '../constants/theme';
+import { COLORS, BORDER_RADIUS, SHADOWS } from '../constants/theme';
 
 interface GlassCardProps {
   children: React.ReactNode;
@@ -36,6 +36,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.cardBorder,
     borderRadius: BORDER_RADIUS.lg,
     padding: 16,
+    ...SHADOWS.small,
   },
   highlighted: {
     borderColor: COLORS.cardBorderHighlight,

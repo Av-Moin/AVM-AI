@@ -1,19 +1,16 @@
-// Av Moin AI Theme - Matching Reference Design
+// AVMAI Premium Theme
 export const COLORS = {
-  // Background colors
+  // Background
   background: '#0A1929',
   backgroundDark: '#061220',
   backgroundLight: '#0F2438',
+  backgroundGlass: 'rgba(15, 36, 56, 0.85)',
   
   // Primary/Accent
   primary: '#00D4FF',
   primaryLight: '#4DE8FF',
   primaryDark: '#00A3C4',
-  primaryGlow: 'rgba(0, 212, 255, 0.3)',
-  
-  // Secondary (purple/violet)
-  secondary: '#7B68EE',
-  secondaryLight: '#9B8BFF',
+  primaryGlow: 'rgba(0, 212, 255, 0.4)',
   
   // Teal rings
   tealRing: '#1A4D5C',
@@ -27,13 +24,14 @@ export const COLORS = {
   textCyan: '#00D4FF',
   
   // Glass cards
-  cardBg: 'rgba(20, 40, 55, 0.6)',
-  cardBorder: 'rgba(0, 212, 255, 0.15)',
-  cardBorderHighlight: 'rgba(0, 212, 255, 0.4)',
+  cardBg: 'rgba(20, 40, 55, 0.7)',
+  cardBorder: 'rgba(0, 212, 255, 0.12)',
+  cardBorderHighlight: 'rgba(0, 212, 255, 0.35)',
   
   // Input
-  inputBg: 'rgba(20, 40, 55, 0.8)',
-  inputBorder: 'rgba(0, 212, 255, 0.2)',
+  inputBg: 'rgba(20, 40, 55, 0.9)',
+  inputBorder: 'rgba(0, 212, 255, 0.15)',
+  inputFocus: 'rgba(0, 212, 255, 0.4)',
   
   // Status
   success: '#00E676',
@@ -41,13 +39,13 @@ export const COLORS = {
   warning: '#FFB74D',
   
   // Chat bubbles
-  userBubble: 'rgba(0, 212, 255, 0.15)',
-  userBubbleBorder: 'rgba(0, 212, 255, 0.3)',
-  aiBubble: 'rgba(20, 40, 55, 0.8)',
-  aiBubbleBorder: 'rgba(255, 255, 255, 0.1)',
+  userBubble: 'rgba(0, 212, 255, 0.18)',
+  userBubbleBorder: 'rgba(0, 212, 255, 0.35)',
+  aiBubble: 'rgba(20, 40, 55, 0.85)',
+  aiBubbleBorder: 'rgba(255, 255, 255, 0.08)',
   
   // Overlay
-  overlay: 'rgba(6, 18, 32, 0.9)',
+  overlay: 'rgba(6, 18, 32, 0.92)',
   drawerBg: 'rgba(10, 25, 41, 0.98)',
 };
 
@@ -74,10 +72,44 @@ export const FONTS = {
 };
 
 export const BORDER_RADIUS = {
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 20,
-  xxl: 28,
+  sm: 10,
+  md: 14,
+  lg: 18,
+  xl: 24,
+  xxl: 32,
   full: 9999,
 };
+
+export const SHADOWS = {
+  small: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  medium: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  glow: {
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.5,
+    shadowRadius: 20,
+    elevation: 8,
+  },
+};
+
+// Voice options
+export const VOICE_OPTIONS = [
+  { id: 'alloy', name: 'Alloy', gender: 'neutral', description: 'Balanced & natural' },
+  { id: 'echo', name: 'Echo', gender: 'male', description: 'Deep & resonant' },
+  { id: 'fable', name: 'Fable', gender: 'male', description: 'Warm & expressive' },
+  { id: 'onyx', name: 'Onyx', gender: 'male', description: 'Deep & authoritative' },
+  { id: 'nova', name: 'Nova', gender: 'female', description: 'Warm & friendly' },
+  { id: 'shimmer', name: 'Shimmer', gender: 'female', description: 'Clear & expressive' },
+];

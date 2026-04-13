@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   ScrollView,
   Alert,
+  Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -13,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../src/contexts/AuthContext';
 import { GradientBackground } from '../src/components/GradientBackground';
 import { GlassCard } from '../src/components/GlassCard';
-import { COLORS, SPACING, FONTS, BORDER_RADIUS } from '../src/constants/theme';
+import { COLORS, SPACING, FONTS, BORDER_RADIUS, SHADOWS, VOICE_OPTIONS } from '../src/constants/theme';
 
 interface SettingRowProps {
   icon: keyof typeof Ionicons.glyphMap;
@@ -61,6 +62,8 @@ export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user, logout, isAuthenticated, login } = useAuth();
+  const [showVoiceModal, setShowVoiceModal] = useState(false);
+  const [selectedVoice, setSelectedVoice] = useState(VOICE_OPTIONS[0]);
 
   const userName = useMemo(() => user?.name || 'User', [user]);
   const userEmail = useMemo(() => user?.email || 'Not set', [user]);
@@ -84,6 +87,80 @@ export default function ProfileScreen() {
       },
     ]);
   }, [logout, router]);
+
+  const handleVoiceSelect = useCallback((voice: typeof VOICE_OPTIONS[0]) => {
+    setSelectedVoice(voice);
+    setShowVoiceModal(false);
+  }, []);
+
+  const renderVoiceModal = () => (
+    <Modal visible={showVoiceModal} transparent animationType="fade">
+      <View style={styles.modalOverlay}>
+        <View style={[styles.modalContent, { paddingBottom: insets.bottom + SPACING.md }]}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Select Voice</Text>
+            <TouchableOpacity onPress={() => setShowVoiceModal(false)}>
+              <Ionicons name="close" size={24} color={COLORS.textSecondary} />
+            </TouchableOpacity>
+          </View>
+          
+          <Text style={styles.voiceSectionLabel}>MALE VOICES</Text>
+          {VOICE_OPTIONS.filter(v => v.gender === 'male').map((voice) => (
+            <TouchableOpacity
+              key={voice.id}
+              style={[styles.voiceOption, selectedVoice.id === voice.id && styles.voiceOptionSelected]}
+              onPress={() => handleVoiceSelect(voice)}
+              activeOpacity={0.7}
+            >
+              <View style={styles.voiceInfo}>
+                <Text style={styles.voiceName}>{voice.name}</Text>
+                <Text style={styles.voiceDesc}>{voice.description}</Text>
+              </View>
+              {selectedVoice.id === voice.id && (
+                <Ionicons name="checkmark-circle" size={24} color={COLORS.primary} />
+              )}
+            </TouchableOpacity>
+          ))}
+
+          <Text style={styles.voiceSectionLabel}>FEMALE VOICES</Text>
+          {VOICE_OPTIONS.filter(v => v.gender === 'female').map((voice) => (
+            <TouchableOpacity
+              key={voice.id}
+              style={[styles.voiceOption, selectedVoice.id === voice.id && styles.voiceOptionSelected]}
+              onPress={() => handleVoiceSelect(voice)}
+              activeOpacity={0.7}
+            >
+              <View style={styles.voiceInfo}>
+                <Text style={styles.voiceName}>{voice.name}</Text>
+                <Text style={styles.voiceDesc}>{voice.description}</Text>
+              </View>
+              {selectedVoice.id === voice.id && (
+                <Ionicons name="checkmark-circle" size={24} color={COLORS.primary} />
+              )}
+            </TouchableOpacity>
+          ))}
+
+          <Text style={styles.voiceSectionLabel}>NEUTRAL</Text>
+          {VOICE_OPTIONS.filter(v => v.gender === 'neutral').map((voice) => (
+            <TouchableOpacity
+              key={voice.id}
+              style={[styles.voiceOption, selectedVoice.id === voice.id && styles.voiceOptionSelected]}
+              onPress={() => handleVoiceSelect(voice)}
+              activeOpacity={0.7}
+            >
+              <View style={styles.voiceInfo}>
+                <Text style={styles.voiceName}>{voice.name}</Text>
+                <Text style={styles.voiceDesc}>{voice.description}</Text>
+              </View>
+              {selectedVoice.id === voice.id && (
+                <Ionicons name="checkmark-circle" size={24} color={COLORS.primary} />
+              )}
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+    </Modal>
+  );
 
   return (
     <GradientBackground showParticles={true}>
@@ -147,7 +224,12 @@ export default function ProfileScreen() {
           <GlassCard style={styles.section} noPadding>
             <SettingRow icon="moon-outline" title="Theme" value="Dark" />
             <View style={styles.divider} />
-            <SettingRow icon="mic-outline" title="Voice" value="Alloy (neutral)" />
+            <SettingRow 
+              icon="mic-outline" 
+              title="Voice" 
+              value={`${selectedVoice.name} (${selectedVoice.gender})`}
+              onPress={() => setShowVoiceModal(true)}
+            />
           </GlassCard>
 
           {/* Subscription Section */}
@@ -185,6 +267,9 @@ export default function ProfileScreen() {
             <Text style={styles.footerName}>Moin Hamdani</Text>
           </View>
         </ScrollView>
+
+        {/* Voice Modal */}
+        {renderVoiceModal()}
       </View>
     </GradientBackground>
   );
@@ -201,7 +286,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: COLORS.cardBorder,
   },
-  backButton: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
+  backButton: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
   headerTitle: { fontSize: FONTS.sizes.lg, fontWeight: '600', color: COLORS.textPrimary },
 
   content: { flex: 1 },
@@ -212,12 +297,13 @@ const styles = StyleSheet.create({
     width: 90,
     height: 90,
     borderRadius: 45,
-    borderWidth: 2,
+    borderWidth: 3,
     borderColor: COLORS.primary,
     backgroundColor: COLORS.backgroundLight,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: SPACING.md,
+    ...SHADOWS.glow,
   },
   avatarText: { fontSize: FONTS.sizes.title, fontWeight: '700', color: COLORS.primary },
   userName: { fontSize: FONTS.sizes.xl, fontWeight: '600', color: COLORS.textPrimary, marginBottom: SPACING.sm },
@@ -228,7 +314,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.cardBorderHighlight,
     borderRadius: BORDER_RADIUS.xxl,
-    paddingVertical: SPACING.xs,
+    paddingVertical: SPACING.xs + 2,
     paddingHorizontal: SPACING.md,
   },
   planText: { fontSize: FONTS.sizes.sm, color: COLORS.primary, marginLeft: SPACING.xs, fontWeight: '600' },
@@ -247,6 +333,7 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.md,
     marginHorizontal: SPACING.xs,
     alignItems: 'center',
+    ...SHADOWS.small,
   },
   statNumber: { fontSize: FONTS.sizes.xl, fontWeight: '700', color: COLORS.primary },
   statLabel: { fontSize: FONTS.sizes.sm, color: COLORS.textSecondary, marginTop: 2 },
@@ -283,4 +370,56 @@ const styles = StyleSheet.create({
   footer: { alignItems: 'center', marginTop: SPACING.xl },
   footerLabel: { fontSize: FONTS.sizes.sm, color: COLORS.textSecondary },
   footerName: { fontSize: FONTS.sizes.md, fontWeight: '600', color: COLORS.textCyan, marginTop: 2 },
+
+  // Voice Modal
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: COLORS.drawerBg,
+    borderTopLeftRadius: BORDER_RADIUS.xl,
+    borderTopRightRadius: BORDER_RADIUS.xl,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.lg,
+    maxHeight: '80%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: SPACING.lg,
+  },
+  modalTitle: {
+    fontSize: FONTS.sizes.xl,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
+  voiceSectionLabel: {
+    fontSize: FONTS.sizes.xs,
+    fontWeight: '600',
+    color: COLORS.textMuted,
+    letterSpacing: 1,
+    marginTop: SPACING.md,
+    marginBottom: SPACING.sm,
+  },
+  voiceOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.cardBg,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    borderRadius: BORDER_RADIUS.lg,
+    padding: SPACING.md,
+    marginBottom: SPACING.sm,
+  },
+  voiceOptionSelected: {
+    borderColor: COLORS.cardBorderHighlight,
+    backgroundColor: 'rgba(0, 212, 255, 0.08)',
+  },
+  voiceInfo: { flex: 1 },
+  voiceName: { fontSize: FONTS.sizes.md, fontWeight: '600', color: COLORS.textPrimary },
+  voiceDesc: { fontSize: FONTS.sizes.sm, color: COLORS.textMuted, marginTop: 2 },
 });

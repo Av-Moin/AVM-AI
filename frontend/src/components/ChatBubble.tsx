@@ -1,8 +1,8 @@
-import React, { memo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image, Dimensions } from 'react-native';
+import React, { memo, useRef, useEffect } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Image, Animated, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
-import { COLORS, SPACING, FONTS, BORDER_RADIUS } from '../constants/theme';
+import { COLORS, SPACING, FONTS, BORDER_RADIUS, SHADOWS } from '../constants/theme';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const MAX_BUBBLE_WIDTH = SCREEN_WIDTH * 0.78;
@@ -11,6 +11,7 @@ interface ChatBubbleProps {
   content: string;
   isUser: boolean;
   imageUrl?: string;
+  isNew?: boolean;
   onCopy?: () => void;
 }
 
@@ -18,39 +19,104 @@ export const ChatBubble: React.FC<ChatBubbleProps> = memo(({
   content,
   isUser,
   imageUrl,
+  isNew = false,
   onCopy,
 }) => {
+  const fadeAnim = useRef(new Animated.Value(isNew ? 0 : 1)).current;
+  const slideAnim = useRef(new Animated.Value(isNew ? (isUser ? 30 : 0) : 0)).current;
+  const slideYAnim = useRef(new Animated.Value(isNew && !isUser ? 15 : 0)).current;
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (isNew) {
+      Animated.parallel([
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 350,
+          useNativeDriver: true,
+        }),
+        Animated.spring(slideAnim, {
+          toValue: 0,
+          friction: 8,
+          tension: 50,
+          useNativeDriver: true,
+        }),
+        Animated.spring(slideYAnim, {
+          toValue: 0,
+          friction: 8,
+          tension: 50,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
+  }, [isNew]);
+
   const handleCopy = async () => {
+    // Scale animation for feedback
+    Animated.sequence([
+      Animated.timing(scaleAnim, {
+        toValue: 0.95,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+      Animated.timing(scaleAnim, {
+        toValue: 1,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+    ]).start();
+    
     await Clipboard.setStringAsync(content);
     onCopy?.();
   };
 
   return (
-    <View style={[styles.container, isUser ? styles.userContainer : styles.aiContainer]}>
-      <View style={[styles.bubble, isUser ? styles.userBubble : styles.aiBubble]}>
+    <Animated.View
+      style={[
+        styles.container,
+        isUser ? styles.userContainer : styles.aiContainer,
+        {
+          opacity: fadeAnim,
+          transform: [
+            { translateX: slideAnim },
+            { translateY: slideYAnim },
+          ],
+        },
+      ]}
+    >
+      <Animated.View 
+        style={[
+          styles.bubble, 
+          isUser ? styles.userBubble : styles.aiBubble,
+          { transform: [{ scale: scaleAnim }] }
+        ]}
+      >
         {imageUrl && (
           <View style={styles.imageContainer}>
             <Image source={{ uri: imageUrl }} style={styles.image} resizeMode="cover" />
           </View>
         )}
-        <Text style={styles.text}>{content}</Text>
-        {!isUser && (
-          <TouchableOpacity
-            onPress={handleCopy}
-            style={styles.copyButton}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <Ionicons name="copy-outline" size={14} color={COLORS.textMuted} />
-          </TouchableOpacity>
-        )}
-      </View>
-    </View>
+        <View style={styles.contentRow}>
+          <Text style={styles.text}>{content}</Text>
+          {!isUser && (
+            <TouchableOpacity
+              onPress={handleCopy}
+              style={styles.copyButton}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              activeOpacity={0.6}
+            >
+              <Ionicons name="copy-outline" size={15} color={COLORS.textMuted} />
+            </TouchableOpacity>
+          )}
+        </View>
+      </Animated.View>
+    </Animated.View>
   );
 });
 
 const styles = StyleSheet.create({
   container: {
-    marginVertical: SPACING.xs,
+    marginVertical: SPACING.xs + 2,
     paddingHorizontal: SPACING.md,
   },
   userContainer: {
@@ -62,22 +128,28 @@ const styles = StyleSheet.create({
   bubble: {
     maxWidth: MAX_BUBBLE_WIDTH,
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm + 2,
+    paddingVertical: SPACING.sm + 4,
     borderRadius: BORDER_RADIUS.xl,
+    ...SHADOWS.small,
   },
   userBubble: {
     backgroundColor: COLORS.userBubble,
+    borderBottomRightRadius: SPACING.xs,
     borderWidth: 1,
     borderColor: COLORS.userBubbleBorder,
-    borderBottomRightRadius: SPACING.xs,
   },
   aiBubble: {
     backgroundColor: COLORS.aiBubble,
+    borderBottomLeftRadius: SPACING.xs,
     borderWidth: 1,
     borderColor: COLORS.aiBubbleBorder,
-    borderBottomLeftRadius: SPACING.xs,
+  },
+  contentRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
   },
   text: {
+    flex: 1,
     color: COLORS.textPrimary,
     fontSize: FONTS.sizes.md,
     lineHeight: 22,
@@ -93,10 +165,8 @@ const styles = StyleSheet.create({
     borderRadius: BORDER_RADIUS.md,
   },
   copyButton: {
-    position: 'absolute',
-    bottom: 6,
-    right: 10,
-    padding: 2,
+    marginLeft: SPACING.md,
+    paddingTop: 2,
   },
 });
 
