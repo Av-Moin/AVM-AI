@@ -50,9 +50,10 @@ interface ChatSession {
   messages: Message[];
 }
 
-// Simple inline chat bubble component to ensure text renders
+// Simple chat bubble component - NO flex on text to avoid native issues
 const MessageBubble = ({ message, onCopy }: { message: Message; onCopy: (text: string) => void }) => {
   const isUser = message.role === 'user';
+  const textContent = String(message.content || '');
   
   return (
     <View style={[bubbleStyles.container, isUser ? bubbleStyles.userContainer : bubbleStyles.aiContainer]}>
@@ -60,18 +61,21 @@ const MessageBubble = ({ message, onCopy }: { message: Message; onCopy: (text: s
         {message.imageUrl && (
           <Image source={{ uri: message.imageUrl }} style={bubbleStyles.image} resizeMode="cover" />
         )}
-        <View style={bubbleStyles.textRow}>
-          <Text style={bubbleStyles.text}>{message.content}</Text>
-          {!isUser && (
-            <TouchableOpacity
-              onPress={() => onCopy(message.content)}
-              style={bubbleStyles.copyBtn}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            >
-              <Ionicons name="copy-outline" size={16} color={COLORS.textMuted} />
-            </TouchableOpacity>
-          )}
-        </View>
+        <Text 
+          style={bubbleStyles.messageText}
+          selectable={true}
+        >
+          {textContent}
+        </Text>
+        {!isUser && textContent.length > 0 && (
+          <TouchableOpacity
+            onPress={() => onCopy(textContent)}
+            style={bubbleStyles.copyBtn}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Ionicons name="copy-outline" size={16} color="rgba(255,255,255,0.5)" />
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
@@ -79,7 +83,7 @@ const MessageBubble = ({ message, onCopy }: { message: Message; onCopy: (text: s
 
 const bubbleStyles = StyleSheet.create({
   container: {
-    marginVertical: 6,
+    marginVertical: 8,
     paddingHorizontal: 16,
   },
   userContainer: {
@@ -90,42 +94,38 @@ const bubbleStyles = StyleSheet.create({
   },
   bubble: {
     maxWidth: MAX_BUBBLE_WIDTH,
-    minWidth: 60,
+    minWidth: 80,
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderRadius: 20,
   },
   userBubble: {
-    backgroundColor: 'rgba(0, 212, 255, 0.18)',
-    borderBottomRightRadius: 4,
+    backgroundColor: 'rgba(0, 212, 255, 0.2)',
+    borderBottomRightRadius: 6,
     borderWidth: 1,
-    borderColor: 'rgba(0, 212, 255, 0.35)',
+    borderColor: 'rgba(0, 212, 255, 0.4)',
   },
   aiBubble: {
-    backgroundColor: 'rgba(20, 40, 55, 0.85)',
-    borderBottomLeftRadius: 4,
+    backgroundColor: 'rgba(30, 50, 70, 0.9)',
+    borderBottomLeftRadius: 6,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: 'rgba(255, 255, 255, 0.1)',
   },
-  textRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  text: {
-    flex: 1,
+  messageText: {
     color: '#FFFFFF',
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 16,
+    lineHeight: 24,
+  },
+  copyBtn: {
+    marginTop: 8,
+    alignSelf: 'flex-end',
+    padding: 4,
   },
   image: {
     width: MAX_BUBBLE_WIDTH - 32,
     height: 200,
     borderRadius: 12,
     marginBottom: 8,
-  },
-  copyBtn: {
-    marginLeft: 12,
-    paddingTop: 2,
   },
 });
 
