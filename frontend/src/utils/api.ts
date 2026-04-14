@@ -25,7 +25,7 @@ class ApiClient {
     return headers;
   }
 
-  async chat(message: string, sessionId?: string, imageBase64?: string) {
+  async chat(message: string, sessionId?: string, imageBase64?: string, history?: Array<{role: string; content: string}>) {
     const headers = await this.getHeaders();
     
     const response = await fetch(`${this.baseUrl}/chat`, {
@@ -35,6 +35,7 @@ class ApiClient {
         message,
         session_id: sessionId,
         image_base64: imageBase64,
+        history: history || [],
       }),
       credentials: 'include',
     });
@@ -99,6 +100,24 @@ class ApiClient {
 
     if (!response.ok) {
       throw new Error('Failed to get chat history');
+    }
+
+    return response.json();
+  }
+
+  async updateProfile(name: string) {
+    const headers = await this.getHeaders();
+    
+    const response = await fetch(`${this.baseUrl}/auth/update-profile`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ name }),
+      credentials: 'include',
+    });
+
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(error || 'Failed to update profile');
     }
 
     return response.json();

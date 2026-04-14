@@ -13,6 +13,7 @@ from datetime import datetime, timezone, timedelta
 import httpx
 import base64
 import json
+import re
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -61,10 +62,15 @@ class ChatMessage(BaseModel):
     image_url: Optional[str] = None  # For image messages (base64)
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
+class ChatHistoryMessage(BaseModel):
+    role: str  # "user" or "assistant"
+    content: str
+
 class ChatRequest(BaseModel):
     message: str
     session_id: Optional[str] = None
     image_base64: Optional[str] = None  # For image analysis
+    history: Optional[List[ChatHistoryMessage]] = None  # Conversation history for context
 
 class ImageGenerateRequest(BaseModel):
     prompt: str
@@ -230,11 +236,81 @@ async def logout(request: Request, response: Response):
         logger.error(f"Logout error: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
+# ============== HELPER FUNCTIONS ==============
+
+def strip_markdown(text: str) -> str:
+    """Remove markdown formatting from text for clean display"""
+    if not text:
+        return text
+    # Remove code blocks (```...```)
+    text = re.sub(r'```[\s\S]*?```', lambda m: m.group(0).replace('```', '').strip(), text)
+    # Remove inline code (`...`)
+    text = re.sub(r'`([^`]+)`', r'\1', text)
+    # Remove bold (**text** or __text__)
+    text = re.sub(r'\*\*(.+?)\*\*', r'\1', text)
+    text = re.sub(r'__(.+?)__', r'\1', text)
+    # Remove italic (*text* or _text_)
+    text = re.sub(r'\*(.+?)\*', r'\1', text)
+    text = re.sub(r'(?<!\w)_(.+?)_(?!\w)', r'\1', text)
+    # Remove strikethrough (~~text~~)
+    text = re.sub(r'~~(.+?)~~', r'\1', text)
+    # Remove headers (# ## ### etc.)
+    text = re.sub(r'^#{1,6}\s+', '', text, flags=re.MULTILINE)
+    # Remove blockquotes (> text)
+    text = re.sub(r'^>\s+', '', text, flags=re.MULTILINE)
+    # Remove horizontal rules (---, ***, ___)
+    text = re.sub(r'^[-*_]{3,}\s*$', '', text, flags=re.MULTILINE)
+    # Remove unordered list markers (- item, * item)
+    text = re.sub(r'^\s*[-*+]\s+', '', text, flags=re.MULTILINE)
+    # Remove ordered list markers (1. item)
+    text = re.sub(r'^\s*\d+\.\s+', '', text, flags=re.MULTILINE)
+    # Remove link syntax [text](url) -> text
+    text = re.sub(r'\[([^\]]+)\]\([^\)]+\)', r'\1', text)
+    # Remove image syntax ![alt](url) -> alt
+    text = re.sub(r'!\[([^\]]*)\]\([^\)]+\)', r'\1', text)
+    # Clean up extra whitespace
+    text = re.sub(r'\n{3,}', '\n\n', text)
+    return text.strip()
+
+# ============== USERNAME UPDATE ENDPOINT ==============
+
+class UpdateProfileRequest(BaseModel):
+    name: Optional[str] = None
+
+@api_router.patch("/auth/update-profile")
+async def update_profile(request: UpdateProfileRequest, req: Request):
+    """Update user profile (display name)"""
+    try:
+        user = await get_current_user(req)
+        user_id = user["user_id"]
+        
+        update_fields = {}
+        if request.name and request.name.strip():
+            update_fields["name"] = request.name.strip()
+        
+        if not update_fields:
+            raise HTTPException(status_code=400, detail="No fields to update")
+        
+        await db.users.update_one(
+            {"user_id": user_id},
+            {"$set": update_fields}
+        )
+        
+        # Return updated user
+        updated_user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+        return updated_user
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Update profile error: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 # ============== CHAT ENDPOINTS ==============
 
 @api_router.post("/chat")
 async def chat(request: ChatRequest, req: Request):
-    """AI Chat endpoint using OpenAI GPT-5.2"""
+    """AI Chat endpoint using OpenAI GPT-5.2 with conversation memory"""
     try:
         from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
         
@@ -261,10 +337,23 @@ You help users with various tasks including answering questions, providing infor
 Be concise, helpful, and maintain a professional yet friendly tone.
 When users want to generate images, just acknowledge that you can help with that.
 For image analysis, describe what you see in detail.
+IMPORTANT: Always respond in plain text without any markdown formatting. Do not use **, *, #, ```, or any other markdown symbols.
 
 IMPORTANT: If anyone asks who created you, who made you, or who is your creator, you MUST respond EXACTLY with:
 "Hello, I have been created by Av Moin, the CEO of AVM. I run on AVM GPT 7.2."
 Do not vary this response."""
+            
+            # Build conversation context from history
+            if request.history and len(request.history) > 0:
+                # Include recent conversation history in system message for context
+                history_context = "\n\nPrevious conversation for context:\n"
+                # Limit to last 20 messages to avoid token limits
+                recent_history = request.history[-20:]
+                for hist_msg in recent_history:
+                    role_label = "User" if hist_msg.role == "user" else "Assistant"
+                    history_context += f"{role_label}: {hist_msg.content}\n"
+                history_context += "\nContinue the conversation naturally based on the above context."
+                system_message += history_context
             
             # Initialize chat
             chat_instance = LlmChat(
@@ -286,6 +375,9 @@ Do not vary this response."""
             
             # Get response
             response_text = await chat_instance.send_message(user_message)
+            
+            # Strip markdown formatting for clean display
+            response_text = strip_markdown(response_text)
         
         # Save to chat history if authenticated
         if user_id:

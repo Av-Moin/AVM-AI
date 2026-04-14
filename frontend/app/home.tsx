@@ -252,7 +252,9 @@ export default function HomeScreen() {
         };
       } else {
         const imageBase64 = imageToSend?.replace(/^data:image\/\w+;base64,/, '');
-        const response = await apiClient.chat(text, currentSessionId, imageBase64);
+        // Build conversation history for context memory
+        const history = messages.map(m => ({ role: m.role, content: m.content }));
+        const response = await apiClient.chat(text, currentSessionId, imageBase64, history);
         aiMessage = {
           id: `ai_${Date.now()}`,
           role: 'assistant',

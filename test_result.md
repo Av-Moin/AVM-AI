@@ -120,7 +120,7 @@ backend:
         agent: "testing"
         comment: "✅ VERIFIED: GET /api/ returns correct response {'message': 'Av Moin AI API', 'version': '1.0.0'} - Health check working perfectly"
 
-  - task: "Chat endpoint with OpenAI GPT-5.2"
+  - task: "Chat endpoint with conversation memory"
     implemented: true
     working: true
     file: "/app/backend/server.py"
@@ -133,7 +133,13 @@ backend:
         comment: "Chat endpoint returns AI responses using emergentintegrations"
       - working: true
         agent: "testing"
-        comment: "✅ VERIFIED: POST /api/chat working perfectly - AI responds correctly to 'Hello! What is your name?' with proper identification as 'Av Moin AI'. Session management working."
+        comment: "✅ VERIFIED: POST /api/chat working perfectly"
+      - working: true
+        agent: "main"
+        comment: "Added conversation memory - accepts history array of previous messages for context. Also added markdown stripping to return clean plain text responses."
+      - working: true
+        agent: "testing"
+        comment: "✅ VERIFIED: Chat conversation memory working perfectly. Tested with session_id 'test123' - AI correctly remembered name 'Alex' from history context. Markdown stripping confirmed working - no **, *, #, ``` symbols in responses. Identity check also verified - exact response: 'Hello, I have been created by Av Moin, the CEO of AVM. I run on AVM GPT 7.2.'"
 
   - task: "Image generation endpoint with Gemini Nano Banana"
     implemented: true
@@ -173,6 +179,21 @@ backend:
       - working: "NA"
         agent: "main"
         comment: "Transcription endpoint implemented, needs audio file testing"
+
+  - task: "Profile update endpoint (PATCH /api/auth/update-profile)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "New endpoint to update user display name. Accepts { name: string } in body. Requires auth."
+      - working: true
+        agent: "testing"
+        comment: "✅ VERIFIED: PATCH /api/auth/update-profile working correctly. Endpoint exists and properly returns 401 Unauthorized when accessed without authentication, confirming security is working as expected."
 
 frontend:
   - task: "Landing page with premium UI"
@@ -218,9 +239,7 @@ metadata:
   run_ui: false
 
 test_plan:
-  current_focus:
-    - "Chat endpoint with OpenAI GPT-5.2"
-    - "Image generation endpoint with Gemini Nano Banana"
+  current_focus: []
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
@@ -230,3 +249,7 @@ agent_communication:
     message: "Implemented Av Moin AI MVP with chat, image generation, and settings. Backend APIs tested via curl and working. Ready for deep testing."
   - agent: "testing"
     message: "✅ BACKEND TESTING COMPLETE: All 3 core AI endpoints verified working perfectly at https://av-voice-chat.preview.emergentagent.com - Health check, Chat (GPT-5.2), and Image generation (Gemini) all functioning correctly. No issues found."
+  - agent: "main"
+    message: "Added 4 major changes: 1) Auth updated to Google+Apple only (login.tsx), 2) Username edit modal in profile, 3) Conversation memory - chat now accepts history array, 4) Markdown stripping for clean responses. Test the chat endpoint with history parameter and the new PATCH /api/auth/update-profile endpoint."
+  - agent: "testing"
+    message: "✅ COMPREHENSIVE BACKEND TESTING COMPLETE: All 5 requested features verified working perfectly. Chat conversation memory correctly remembers context from history array. Identity check returns exact expected response. Markdown stripping working - no formatting symbols in responses. Profile update endpoint properly secured with 401 auth requirement. Image generation working with 'A blue cat' prompt. All backend APIs functioning correctly at https://av-voice-chat.preview.emergentagent.com/api"

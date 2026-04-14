@@ -7,11 +7,16 @@ import {
   ScrollView,
   Alert,
   Modal,
+  TextInput,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../src/contexts/AuthContext';
+import { apiClient } from '../src/utils/api';
 import { GradientBackground } from '../src/components/GradientBackground';
 import { GlassCard } from '../src/components/GlassCard';
 import { COLORS, SPACING, FONTS, BORDER_RADIUS, SHADOWS, VOICE_OPTIONS } from '../src/constants/theme';
@@ -61,9 +66,12 @@ const SettingRow: React.FC<SettingRowProps> = ({
 export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { user, logout, isAuthenticated, login } = useAuth();
+  const { user, logout, isAuthenticated, login, updateUser } = useAuth();
   const [showVoiceModal, setShowVoiceModal] = useState(false);
+  const [showNameModal, setShowNameModal] = useState(false);
   const [selectedVoice, setSelectedVoice] = useState(VOICE_OPTIONS[0]);
+  const [newName, setNewName] = useState('');
+  const [isUpdating, setIsUpdating] = useState(false);
 
   const userName = useMemo(() => user?.name || 'User', [user]);
   const userEmail = useMemo(() => user?.email || 'Not set', [user]);
@@ -92,6 +100,77 @@ export default function ProfileScreen() {
     setSelectedVoice(voice);
     setShowVoiceModal(false);
   }, []);
+
+  const handleOpenNameModal = useCallback(() => {
+    setNewName(userName);
+    setShowNameModal(true);
+  }, [userName]);
+
+  const handleSaveName = useCallback(async () => {
+    const trimmedName = newName.trim();
+    if (!trimmedName || trimmedName === userName) {
+      setShowNameModal(false);
+      return;
+    }
+    
+    setIsUpdating(true);
+    try {
+      const updatedUser = await apiClient.updateProfile(trimmedName);
+      updateUser({ name: updatedUser.name });
+      Alert.alert('Success', 'Display name updated successfully');
+      setShowNameModal(false);
+    } catch (error) {
+      console.error('Update name error:', error);
+      Alert.alert('Error', 'Failed to update display name. Please try again.');
+    } finally {
+      setIsUpdating(false);
+    }
+  }, [newName, userName, updateUser]);
+
+  const renderNameModal = () => (
+    <Modal visible={showNameModal} transparent animationType="fade">
+      <KeyboardAvoidingView 
+        style={styles.modalOverlay} 
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <View style={styles.nameModalContent}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Change Display Name</Text>
+            <TouchableOpacity onPress={() => setShowNameModal(false)}>
+              <Ionicons name="close" size={24} color={COLORS.textSecondary} />
+            </TouchableOpacity>
+          </View>
+          
+          <Text style={styles.nameModalLabel}>Enter your new display name</Text>
+          <View style={styles.nameInputContainer}>
+            <TextInput
+              style={styles.nameInput}
+              value={newName}
+              onChangeText={setNewName}
+              placeholder="Enter display name"
+              placeholderTextColor={COLORS.textMuted}
+              maxLength={50}
+              autoFocus
+              selectTextOnFocus
+            />
+          </View>
+          
+          <TouchableOpacity 
+            style={[styles.saveNameButton, isUpdating && styles.saveNameButtonDisabled]} 
+            onPress={handleSaveName}
+            disabled={isUpdating || !newName.trim()}
+            activeOpacity={0.7}
+          >
+            {isUpdating ? (
+              <ActivityIndicator size="small" color="#FFF" />
+            ) : (
+              <Text style={styles.saveNameButtonText}>Save Changes</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
 
   const renderVoiceModal = () => (
     <Modal visible={showVoiceModal} transparent animationType="fade">
@@ -248,7 +327,7 @@ export default function ProfileScreen() {
           {/* Manage Account Section */}
           <Text style={styles.sectionTitle}>MANAGE ACCOUNT</Text>
           <GlassCard style={styles.section} noPadding>
-            <SettingRow icon="pencil-outline" title="Change Display Name" />
+            <SettingRow icon="pencil-outline" title="Change Display Name" onPress={handleOpenNameModal} />
             <View style={styles.divider} />
             <SettingRow icon="log-out-outline" title="Sign Out" onPress={handleLogout} danger showArrow />
           </GlassCard>
@@ -270,6 +349,9 @@ export default function ProfileScreen() {
 
         {/* Voice Modal */}
         {renderVoiceModal()}
+        
+        {/* Name Edit Modal */}
+        {renderNameModal()}
       </View>
     </GradientBackground>
   );
@@ -422,4 +504,49 @@ const styles = StyleSheet.create({
   voiceInfo: { flex: 1 },
   voiceName: { fontSize: FONTS.sizes.md, fontWeight: '600', color: COLORS.textPrimary },
   voiceDesc: { fontSize: FONTS.sizes.sm, color: COLORS.textMuted, marginTop: 2 },
+
+  // Name Edit Modal
+  nameModalContent: {
+    backgroundColor: COLORS.drawerBg,
+    borderRadius: BORDER_RADIUS.xl,
+    marginHorizontal: SPACING.lg,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.lg,
+    paddingBottom: SPACING.xl,
+  },
+  nameModalLabel: {
+    fontSize: FONTS.sizes.md,
+    color: COLORS.textSecondary,
+    marginBottom: SPACING.md,
+  },
+  nameInputContainer: {
+    backgroundColor: COLORS.inputBg,
+    borderRadius: BORDER_RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.inputBorder,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: Platform.OS === 'ios' ? SPACING.md : SPACING.sm,
+    marginBottom: SPACING.lg,
+  },
+  nameInput: {
+    fontSize: FONTS.sizes.lg,
+    color: COLORS.textPrimary,
+    ...(Platform.OS === 'web' ? { outlineStyle: 'none' as any } : {}),
+  },
+  saveNameButton: {
+    backgroundColor: COLORS.primary,
+    borderRadius: BORDER_RADIUS.xxl,
+    paddingVertical: SPACING.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 50,
+  },
+  saveNameButtonDisabled: {
+    opacity: 0.5,
+  },
+  saveNameButtonText: {
+    fontSize: FONTS.sizes.lg,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
 });

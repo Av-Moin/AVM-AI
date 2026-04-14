@@ -22,6 +22,7 @@ interface AuthContextType {
   logout: () => Promise<void>;
   checkAuth: () => Promise<void>;
   processSessionId: (sessionId: string) => Promise<boolean>;
+  updateUser: (updates: Partial<User>) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -123,11 +124,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const login = useCallback(() => {
     // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
     if (Platform.OS === 'web') {
-      const redirectUrl = window.location.origin + '/dashboard';
+      const redirectUrl = window.location.origin + '/home';
       window.location.href = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
     } else {
-      // For native, use expo-web-browser
-      const redirectUrl = `${API_URL}/dashboard`;
+      // For native, use the API_URL which comes from env
+      const redirectUrl = `${API_URL}/home`;
       const authUrl = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
       // This will be handled in the login screen
       return authUrl;
@@ -159,6 +160,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   }, []);
 
+  const updateUser = useCallback((updates: Partial<User>) => {
+    setUser(prev => prev ? { ...prev, ...updates } : null);
+  }, []);
+
   useEffect(() => {
     // Check for session_id in URL hash (web only)
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -181,6 +186,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     logout,
     checkAuth,
     processSessionId,
+    updateUser,
   };
 
   return (

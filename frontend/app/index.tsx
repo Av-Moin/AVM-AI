@@ -1,12 +1,14 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
+import { View, Text, StyleSheet, Animated, Easing, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useAuth } from '../src/contexts/AuthContext';
 import { GradientBackground } from '../src/components/GradientBackground';
 import { AnimatedLogo } from '../src/components/AnimatedLogo';
 import { COLORS, FONTS, SPACING } from '../src/constants/theme';
 
 export default function SplashScreen() {
   const router = useRouter();
+  const { isAuthenticated, isLoading } = useAuth();
   
   // Animations
   const logoScale = useRef(new Animated.Value(0.8)).current;
@@ -46,7 +48,31 @@ export default function SplashScreen() {
         useNativeDriver: true,
       }),
     ]).start();
+  }, []);
 
+  // Navigate after auth check completes
+  useEffect(() => {
+    if (isLoading) return;
+    
+    // Handle web OAuth callback - check for session_id in hash
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const hash = window.location.hash;
+      if (hash.includes('session_id=')) {
+        // Redirect to login to process the session
+        const timer = setTimeout(() => {
+          Animated.timing(screenOpacity, {
+            toValue: 0,
+            duration: 500,
+            easing: Easing.in(Easing.ease),
+            useNativeDriver: true,
+          }).start(() => {
+            router.replace('/login');
+          });
+        }, 1500);
+        return () => clearTimeout(timer);
+      }
+    }
+    
     // Navigate after delay with fade out
     const timer = setTimeout(() => {
       Animated.timing(screenOpacity, {
@@ -55,12 +81,16 @@ export default function SplashScreen() {
         easing: Easing.in(Easing.ease),
         useNativeDriver: true,
       }).start(() => {
-        router.replace('/home');
+        if (isAuthenticated) {
+          router.replace('/home');
+        } else {
+          router.replace('/login');
+        }
       });
-    }, 3500);
+    }, 3000);
 
     return () => clearTimeout(timer);
-  }, []);
+  }, [isLoading, isAuthenticated]);
 
   return (
     <Animated.View style={[styles.animatedContainer, { opacity: screenOpacity }]}>
