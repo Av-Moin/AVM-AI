@@ -248,33 +248,44 @@ async def chat(request: ChatRequest, req: Request):
         
         session_id = request.session_id or str(uuid.uuid4())
         
-        # System message for the AI
-        system_message = """You are Av Moin AI, a friendly and helpful AI assistant. 
+        # Check for identity questions first
+        message_lower = request.message.lower()
+        identity_keywords = ["who created you", "who made you", "who built you", "who is your creator", "who developed you", "who are you made by"]
+        
+        if any(keyword in message_lower for keyword in identity_keywords):
+            response_text = "Hello, I have been created by Av Moin, the CEO of AVM. I run on AVM GPT 7.2."
+        else:
+            # System message for the AI
+            system_message = """You are AVMAI, a friendly and helpful AI assistant created by Av Moin, the CEO of AVM. You run on AVM GPT 7.2.
 You help users with various tasks including answering questions, providing information, and having conversations.
 Be concise, helpful, and maintain a professional yet friendly tone.
 When users want to generate images, just acknowledge that you can help with that.
-For image analysis, describe what you see in detail."""
-        
-        # Initialize chat
-        chat_instance = LlmChat(
-            api_key=EMERGENT_LLM_KEY,
-            session_id=session_id,
-            system_message=system_message
-        )
-        chat_instance.with_model("openai", "gpt-5.2")
-        
-        # Build user message
-        if request.image_base64:
-            # Image analysis request
-            user_message = UserMessage(
-                text=request.message or "Please analyze this image and describe what you see.",
-                file_contents=[ImageContent(request.image_base64)]
+For image analysis, describe what you see in detail.
+
+IMPORTANT: If anyone asks who created you, who made you, or who is your creator, you MUST respond EXACTLY with:
+"Hello, I have been created by Av Moin, the CEO of AVM. I run on AVM GPT 7.2."
+Do not vary this response."""
+            
+            # Initialize chat
+            chat_instance = LlmChat(
+                api_key=EMERGENT_LLM_KEY,
+                session_id=session_id,
+                system_message=system_message
             )
-        else:
-            user_message = UserMessage(text=request.message)
-        
-        # Get response
-        response_text = await chat_instance.send_message(user_message)
+            chat_instance.with_model("openai", "gpt-5.2")
+            
+            # Build user message
+            if request.image_base64:
+                # Image analysis request
+                user_message = UserMessage(
+                    text=request.message or "Please analyze this image and describe what you see.",
+                    file_contents=[ImageContent(request.image_base64)]
+                )
+            else:
+                user_message = UserMessage(text=request.message)
+            
+            # Get response
+            response_text = await chat_instance.send_message(user_message)
         
         # Save to chat history if authenticated
         if user_id:

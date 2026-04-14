@@ -52,7 +52,6 @@ export const ChatBubble: React.FC<ChatBubbleProps> = memo(({
   }, [isNew]);
 
   const handleCopy = async () => {
-    // Scale animation for feedback
     Animated.sequence([
       Animated.timing(scaleAnim, {
         toValue: 0.95,
@@ -66,9 +65,12 @@ export const ChatBubble: React.FC<ChatBubbleProps> = memo(({
       }),
     ]).start();
     
-    await Clipboard.setStringAsync(content);
+    await Clipboard.setStringAsync(content || '');
     onCopy?.();
   };
+
+  // Make sure content is a string
+  const messageText = content || '';
 
   return (
     <Animated.View
@@ -97,15 +99,20 @@ export const ChatBubble: React.FC<ChatBubbleProps> = memo(({
           </View>
         )}
         <View style={styles.contentRow}>
-          <Text style={styles.text}>{content}</Text>
-          {!isUser && (
+          <Text 
+            style={[styles.text, isUser ? styles.userText : styles.aiText]}
+            selectable={true}
+          >
+            {messageText}
+          </Text>
+          {!isUser && messageText.length > 0 && (
             <TouchableOpacity
               onPress={handleCopy}
               style={styles.copyButton}
               hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
               activeOpacity={0.6}
             >
-              <Ionicons name="copy-outline" size={15} color={COLORS.textMuted} />
+              <Ionicons name="copy-outline" size={16} color={COLORS.textMuted} />
             </TouchableOpacity>
           )}
         </View>
@@ -127,6 +134,7 @@ const styles = StyleSheet.create({
   },
   bubble: {
     maxWidth: MAX_BUBBLE_WIDTH,
+    minWidth: 60,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm + 4,
     borderRadius: BORDER_RADIUS.xl,
@@ -150,9 +158,14 @@ const styles = StyleSheet.create({
   },
   text: {
     flex: 1,
-    color: COLORS.textPrimary,
     fontSize: FONTS.sizes.md,
     lineHeight: 22,
+  },
+  userText: {
+    color: '#FFFFFF',
+  },
+  aiText: {
+    color: '#FFFFFF',
   },
   imageContainer: {
     marginBottom: SPACING.sm,
@@ -167,6 +180,7 @@ const styles = StyleSheet.create({
   copyButton: {
     marginLeft: SPACING.md,
     paddingTop: 2,
+    paddingLeft: 4,
   },
 });
 
