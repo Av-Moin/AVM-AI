@@ -5,27 +5,26 @@ import {
   StyleSheet,
   TouchableOpacity,
   Platform,
-  Image,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import * as AppleAuthentication from 'expo-apple-authentication';
+import * as WebBrowser from 'expo-web-browser';
+import * as Linking from 'expo-linking';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../src/contexts/AuthContext';
 import { GradientBackground } from '../src/components/GradientBackground';
 import { AnimatedLogo } from '../src/components/AnimatedLogo';
 import { COLORS, SPACING, FONTS, BORDER_RADIUS } from '../src/constants/theme';
 
-const APP_LOGO = 'https://customer-assets.emergentagent.com/job_e02b9589-9e1e-4a2d-bc03-21e1fc5f1b28/artifacts/qnqw0tos_F7A1B863-9E53-41FA-BC87-B622D901A324.jpeg';
-
 export default function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams();
-  const { login, isAuthenticated, isLoading, processSessionId } = useAuth();
+  const { login, isAuthenticated, isLoading, processSessionId, updateUser } = useAuth();
 
-  // Handle session_id from OAuth callback
+  // Handle session_id from OAuth callback (web)
   useEffect(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       const hash = window.location.hash;
@@ -34,7 +33,6 @@ export default function LoginScreen() {
         if (sessionId) {
           processSessionId(sessionId).then((success) => {
             if (success) {
-              // Clean URL hash
               window.history.replaceState(null, '', window.location.pathname);
               router.replace('/home');
             }
@@ -44,6 +42,31 @@ export default function LoginScreen() {
     }
   }, []);
 
+  // Handle deep link callback (native)
+  useEffect(() => {
+    const handleUrl = async (event: { url: string }) => {
+      const url = event.url;
+      if (url && url.includes('session_id=')) {
+        const sessionId = url.split('session_id=')[1]?.split('&')[0]?.split('#')[0];
+        if (sessionId) {
+          const success = await processSessionId(sessionId);
+          if (success) {
+            router.replace('/home');
+          }
+        }
+      }
+    };
+
+    const subscription = Linking.addEventListener('url', handleUrl);
+
+    // Check initial URL
+    Linking.getInitialURL().then((url) => {
+      if (url) handleUrl({ url });
+    });
+
+    return () => subscription?.remove();
+  }, []);
+
   // Redirect if already authenticated
   useEffect(() => {
     if (isAuthenticated && !isLoading) {
@@ -51,38 +74,110 @@ export default function LoginScreen() {
     }
   }, [isAuthenticated, isLoading]);
 
-  const handleGoogleLogin = useCallback(() => {
-    login();
-  }, [login]);
+  const handleGoogleLogin = useCallback(async () => {
+    try {
+      if (Platform.OS === 'web') {
+        // Web: direct redirect
+        login();
+      } else {
+        // Native: open in-app browser
+        const authUrl = login() as string | undefined;
+        if (authUrl) {
+          const result = await WebBrowser.openAuthSessionAsync(
+            authUrl,
+            'avmoinai://'
+          );
+          
+          if (result.type === 'success' && result.url) {
+            // Extract session_id from the redirect URL
+            const url = result.url;
+            let sessionId = null;
+            
+            if (url.includes('session_id=')) {
+              sessionId = url.split('session_id=')[1]?.split('&')[0]?.split('#')[0];
+            } else if (url.includes('#session_id=')) {
+              sessionId = url.split('#session_id=')[1]?.split('&')[0];
+            }
+            
+            if (sessionId) {
+              const success = await processSessionId(sessionId);
+              if (success) {
+                router.replace('/home');
+              }
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error('Google login error:', error);
+      Alert.alert('Login Error', 'Failed to sign in with Google. Please try again.');
+    }
+  }, [login, processSessionId, router]);
 
   const handleAppleLogin = useCallback(async () => {
     try {
-      const credential = await AppleAuthentication.signInAsync({
+      // Dynamically import to avoid crashes on non-iOS
+      const AppleAuth = require('expo-apple-authentication');
+      
+      const isAvailable = await AppleAuth.isAvailableAsync();
+      if (!isAvailable) {
+        Alert.alert('Not Available', 'Apple Sign-In is only available on iOS devices.');
+        return;
+      }
+      
+      const credential = await AppleAuth.signInAsync({
         requestedScopes: [
-          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
-          AppleAuthentication.AppleAuthenticationScope.EMAIL,
+          AppleAuth.AppleAuthenticationScope.FULL_NAME,
+          AppleAuth.AppleAuthenticationScope.EMAIL,
         ],
       });
       
-      // Process Apple credential - for now handle with the auth flow
-      // The identity token can be exchanged with the backend
       if (credential.identityToken) {
-        console.log('Apple Sign-In successful');
-        // Navigate to home after successful Apple sign in
+        // Build user info from Apple credential
+        const firstName = credential.fullName?.givenName || '';
+        const lastName = credential.fullName?.familyName || '';
+        const fullName = `${firstName} ${lastName}`.trim() || 'Apple User';
+        const email = credential.email || '';
+        
+        // Store Apple user data locally (Apple only provides name on first sign-in)
+        if (firstName || email) {
+          await AsyncStorage.setItem('apple_user_name', fullName);
+          if (email) await AsyncStorage.setItem('apple_user_email', email);
+        }
+        
+        // Retrieve stored data (for subsequent logins)
+        const storedName = await AsyncStorage.getItem('apple_user_name') || fullName;
+        const storedEmail = await AsyncStorage.getItem('apple_user_email') || email;
+        
+        // Set user in auth context
+        updateUser({
+          user_id: `apple_${credential.user}`,
+          name: storedName,
+          email: storedEmail || 'Apple ID',
+        });
+        
+        // Store a session token for persistence
+        await AsyncStorage.setItem('session_token', `apple_${credential.user}`);
+        
         router.replace('/home');
       }
     } catch (e) {
       const error = e as any;
-      if (error.code === 'ERR_REQUEST_CANCELED') {
-        // User canceled
+      if (error.code === 'ERR_REQUEST_CANCELED' || error.code === 'ERR_CANCELED') {
         console.log('Apple Sign-In canceled');
       } else {
         console.error('Apple Sign-In error:', e);
-        // Fall back to Google login on platforms that don't support Apple Sign-In
-        handleGoogleLogin();
+        // On non-iOS platforms, fall back to Google
+        if (Platform.OS !== 'ios') {
+          Alert.alert('Apple Sign-In', 'Apple Sign-In is only available on iOS. Please use Google Sign-In.', [
+            { text: 'OK' }
+          ]);
+        } else {
+          Alert.alert('Error', 'Failed to sign in with Apple. Please try again.');
+        }
       }
     }
-  }, [router, handleGoogleLogin]);
+  }, [router, updateUser]);
 
   if (isLoading) {
     return (
@@ -132,7 +227,7 @@ export default function LoginScreen() {
           <TouchableOpacity
             style={styles.googleButton}
             onPress={handleGoogleLogin}
-            activeOpacity={0.8}
+            activeOpacity={0.7}
           >
             <View style={styles.googleIconContainer}>
               <Text style={styles.googleIcon}>G</Text>
@@ -141,24 +236,14 @@ export default function LoginScreen() {
           </TouchableOpacity>
 
           {/* Continue with Apple */}
-          {Platform.OS === 'ios' ? (
-            <AppleAuthentication.AppleAuthenticationButton
-              buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-              buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
-              cornerRadius={BORDER_RADIUS.xxl}
-              style={styles.appleButtonNative}
-              onPress={handleAppleLogin}
-            />
-          ) : (
-            <TouchableOpacity
-              style={styles.appleButton}
-              onPress={handleAppleLogin}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="logo-apple" size={22} color="#000" />
-              <Text style={styles.appleButtonText}>Continue with Apple</Text>
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity
+            style={styles.appleButton}
+            onPress={handleAppleLogin}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="logo-apple" size={22} color="#000" />
+            <Text style={styles.appleButtonText}>Continue with Apple</Text>
+          </TouchableOpacity>
 
           <Text style={styles.termsText}>
             By continuing, you agree to our Terms of Service and Privacy Policy
@@ -186,8 +271,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-
-  // Top Section
   topSection: {
     flex: 1,
     justifyContent: 'center',
@@ -206,8 +289,6 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginTop: SPACING.xs,
   },
-
-  // Features Section
   featuresSection: {
     width: '100%',
     paddingHorizontal: SPACING.lg,
@@ -232,8 +313,6 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontWeight: '500',
   },
-
-  // Auth Section
   authSection: {
     width: '100%',
     alignItems: 'center',
@@ -276,11 +355,6 @@ const styles = StyleSheet.create({
     borderRadius: BORDER_RADIUS.xxl,
     marginBottom: SPACING.lg,
   },
-  appleButtonNative: {
-    width: '100%',
-    height: 54,
-    marginBottom: SPACING.lg,
-  },
   appleButtonText: {
     fontSize: FONTS.sizes.lg,
     fontWeight: '600',
@@ -293,8 +367,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 16,
   },
-
-  // Footer
   footer: {
     marginTop: SPACING.md,
     alignItems: 'center',

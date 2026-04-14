@@ -15,6 +15,7 @@
         "NSMicrophoneUsageDescription": "Record voice messages for AI chat",
         "NSCameraUsageDescription": "Take photos for image analysis",
         "NSPhotoLibraryUsageDescription": "Select images for AI analysis",
+        "NSPhotoLibraryAddUsageDescription": "Save AI-generated images to gallery",
         "NSSpeechRecognitionUsageDescription": "Transcribe voice to text"
       }
     },
@@ -59,6 +60,15 @@
         "expo-av",
         {
           "microphonePermission": "Record voice messages for AI chat"
+        }
+      ],
+      "expo-web-browser",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Save AI-generated images to gallery",
+          "savePhotosPermission": "Save AI-generated images to gallery",
+          "isAccessMediaLocationEnabled": true
         }
       ]
     ],

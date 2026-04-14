@@ -15,6 +15,7 @@ import {
   Modal,
   ScrollView,
   Animated,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -23,6 +24,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { Audio } from 'expo-av';
 import * as Speech from 'expo-speech';
 import * as Clipboard from 'expo-clipboard';
+import * as FileSystem from 'expo-file-system';
+import * as MediaLibrary from 'expo-media-library';
+import * as Sharing from 'expo-sharing';
 import { useAuth } from '../src/contexts/AuthContext';
 import { apiClient } from '../src/utils/api';
 import { GradientBackground } from '../src/components/GradientBackground';
@@ -51,7 +55,12 @@ interface ChatSession {
 }
 
 // Simple chat bubble component - NO flex on text to avoid native issues
-const MessageBubble = ({ message, onCopy }: { message: Message; onCopy: (text: string) => void }) => {
+const MessageBubble = ({ message, onCopy, onSaveImage, onShareImage }: { 
+  message: Message; 
+  onCopy: (text: string) => void;
+  onSaveImage: (imageUrl: string) => void;
+  onShareImage: (imageUrl: string) => void;
+}) => {
   const isUser = message.role === 'user';
   const textContent = String(message.content || '');
   
@@ -59,14 +68,38 @@ const MessageBubble = ({ message, onCopy }: { message: Message; onCopy: (text: s
     <View style={[bubbleStyles.container, isUser ? bubbleStyles.userContainer : bubbleStyles.aiContainer]}>
       <View style={[bubbleStyles.bubble, isUser ? bubbleStyles.userBubble : bubbleStyles.aiBubble]}>
         {message.imageUrl && (
-          <Image source={{ uri: message.imageUrl }} style={bubbleStyles.image} resizeMode="cover" />
+          <View>
+            <Image source={{ uri: message.imageUrl }} style={bubbleStyles.image} resizeMode="cover" />
+            {!isUser && (
+              <View style={bubbleStyles.imageActions}>
+                <TouchableOpacity
+                  onPress={() => onSaveImage(message.imageUrl!)}
+                  style={bubbleStyles.imageActionBtn}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="download-outline" size={18} color={COLORS.primary} />
+                  <Text style={bubbleStyles.imageActionText}>Save</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => onShareImage(message.imageUrl!)}
+                  style={bubbleStyles.imageActionBtn}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="share-outline" size={18} color={COLORS.primary} />
+                  <Text style={bubbleStyles.imageActionText}>Share</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
         )}
-        <Text 
-          style={bubbleStyles.messageText}
-          selectable={true}
-        >
-          {textContent}
-        </Text>
+        {textContent.length > 0 && (
+          <Text 
+            style={bubbleStyles.messageText}
+            selectable={true}
+          >
+            {textContent}
+          </Text>
+        )}
         {!isUser && textContent.length > 0 && (
           <TouchableOpacity
             onPress={() => onCopy(textContent)}
@@ -126,6 +159,26 @@ const bubbleStyles = StyleSheet.create({
     height: 200,
     borderRadius: 12,
     marginBottom: 8,
+  },
+  imageActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-start',
+    gap: 12,
+    marginBottom: 8,
+  },
+  imageActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 212, 255, 0.12)',
+    borderRadius: 16,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    gap: 4,
+  },
+  imageActionText: {
+    color: COLORS.primary,
+    fontSize: 13,
+    fontWeight: '600',
   },
 });
 
@@ -198,6 +251,65 @@ export default function HomeScreen() {
   const handleCopy = useCallback(async (text: string) => {
     await Clipboard.setStringAsync(text);
     Alert.alert('Copied', 'Message copied to clipboard');
+  }, []);
+
+  const handleSaveImage = useCallback(async (imageUrl: string) => {
+    try {
+      if (Platform.OS === 'web') {
+        // Web: open in new tab or trigger download
+        const link = document.createElement('a');
+        link.href = imageUrl;
+        link.download = `avmai_image_${Date.now()}.png`;
+        link.click();
+        Alert.alert('Success', 'Image download started');
+        return;
+      }
+      
+      // Request permissions
+      const { status } = await MediaLibrary.requestPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Needed', 'Please allow access to save images to your gallery.');
+        return;
+      }
+      
+      // Save base64 image to file system first
+      const base64Data = imageUrl.replace(/^data:image\/\w+;base64,/, '');
+      const fileUri = FileSystem.documentDirectory + `avmai_${Date.now()}.png`;
+      await FileSystem.writeAsStringAsync(fileUri, base64Data, { encoding: FileSystem.EncodingType.Base64 });
+      
+      // Save to media library
+      await MediaLibrary.saveToLibraryAsync(fileUri);
+      Alert.alert('Saved', 'Image saved to your gallery');
+    } catch (error) {
+      console.error('Save image error:', error);
+      Alert.alert('Error', 'Failed to save image. Please try again.');
+    }
+  }, []);
+
+  const handleShareImage = useCallback(async (imageUrl: string) => {
+    try {
+      if (Platform.OS === 'web') {
+        if (navigator.share) {
+          await navigator.share({ title: 'AVMAI Image', text: 'Check out this AI-generated image!' });
+        }
+        return;
+      }
+      
+      // Save to temp file first for sharing
+      const base64Data = imageUrl.replace(/^data:image\/\w+;base64,/, '');
+      const fileUri = FileSystem.cacheDirectory + `avmai_share_${Date.now()}.png`;
+      await FileSystem.writeAsStringAsync(fileUri, base64Data, { encoding: FileSystem.EncodingType.Base64 });
+      
+      const isAvailable = await Sharing.isAvailableAsync();
+      if (isAvailable) {
+        await Sharing.shareAsync(fileUri, { mimeType: 'image/png', dialogTitle: 'Share AVMAI Image' });
+      } else {
+        Alert.alert('Sharing not available', 'Sharing is not available on this device.');
+      }
+    } catch (error) {
+      console.error('Share image error:', error);
+      Alert.alert('Error', 'Failed to share image.');
+    }
   }, []);
 
   const handleSend = useCallback(async () => {
@@ -365,18 +477,142 @@ export default function HomeScreen() {
     }
   }, [isRecording, recording]);
 
-  const handleVoiceChat = useCallback(() => {
-    setIsVoiceChatMode(!isVoiceChatMode);
-    if (!isVoiceChatMode) {
-      // Start voice chat mode
-      handleMicPress();
-    } else {
+  const handleVoiceChat = useCallback(async () => {
+    if (isVoiceChatMode) {
       // Stop voice chat mode
-      if (isRecording) {
-        handleMicPress();
+      setIsVoiceChatMode(false);
+      Speech.stop();
+      if (isRecording && recording) {
+        try {
+          await recording.stopAndUnloadAsync();
+        } catch (e) {}
+        setRecording(null);
+        setIsRecording(false);
       }
+      return;
     }
-  }, [isVoiceChatMode, isRecording, handleMicPress]);
+    
+    // Start voice chat mode
+    setIsVoiceChatMode(true);
+    
+    if (Platform.OS === 'web') {
+      Alert.alert('Voice Chat', 'Live voice chat works best on mobile devices. Use the mic button to record messages on web.');
+      setIsVoiceChatMode(false);
+      return;
+    }
+    
+    // Start the voice chat recording loop
+    try {
+      await Audio.requestPermissionsAsync();
+      await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
+      const { recording: newRec } = await Audio.Recording.createAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
+      setRecording(newRec);
+      setIsRecording(true);
+    } catch (error) {
+      console.error('Voice chat start error:', error);
+      Alert.alert('Error', 'Failed to start voice chat. Please check microphone permissions.');
+      setIsVoiceChatMode(false);
+    }
+  }, [isVoiceChatMode, isRecording, recording]);
+
+  // Voice chat: auto-send after recording stops, then auto-listen again
+  const handleVoiceChatSend = useCallback(async (audioUri: string) => {
+    try {
+      const response = await fetch(audioUri);
+      const blob = await response.blob();
+      const reader = new FileReader();
+      
+      reader.onloadend = async () => {
+        const base64 = (reader.result as string).split(',')[1];
+        setIsLoading(true);
+        
+        try {
+          // Transcribe
+          const transcribeRes = await apiClient.transcribeAudio(base64);
+          const transcribedText = transcribeRes.text;
+          
+          if (transcribedText && transcribedText.trim()) {
+            // Add user message
+            const userMsg: Message = {
+              id: `user_${Date.now()}`,
+              role: 'user',
+              content: transcribedText,
+            };
+            setMessages(prev => [...prev, userMsg]);
+            scrollToBottom();
+            
+            // Get AI response
+            const history = messages.map(m => ({ role: m.role, content: m.content }));
+            const chatRes = await apiClient.chat(transcribedText, currentSessionId, undefined, [...history, { role: 'user', content: transcribedText }]);
+            
+            const aiMsg: Message = {
+              id: `ai_${Date.now()}`,
+              role: 'assistant',
+              content: chatRes.response,
+            };
+            setMessages(prev => [...prev, aiMsg]);
+            scrollToBottom();
+            
+            // Speak the response
+            if (chatRes.response.length < 500) {
+              await new Promise<void>((resolve) => {
+                Speech.speak(chatRes.response, {
+                  rate: 0.9,
+                  pitch: 1.0,
+                  language: 'en-US',
+                  onDone: () => resolve(),
+                  onError: () => resolve(),
+                });
+                // Fallback timeout
+                setTimeout(resolve, 15000);
+              });
+            }
+          }
+        } catch (error) {
+          console.error('Voice chat send error:', error);
+        } finally {
+          setIsLoading(false);
+          
+          // Auto-restart recording if still in voice chat mode
+          if (isVoiceChatMode) {
+            try {
+              await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
+              const { recording: newRec } = await Audio.Recording.createAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
+              setRecording(newRec);
+              setIsRecording(true);
+            } catch (e) {
+              console.error('Auto-restart recording error:', e);
+              setIsVoiceChatMode(false);
+            }
+          }
+        }
+      };
+      reader.readAsDataURL(blob);
+    } catch (error) {
+      console.error('Voice chat process error:', error);
+      setIsLoading(false);
+    }
+  }, [messages, currentSessionId, isVoiceChatMode, scrollToBottom]);
+
+  // Handle stopping voice chat recording (tap to pause/send)
+  const handleVoiceChatStop = useCallback(async () => {
+    if (!isRecording || !recording) return;
+    
+    try {
+      await recording.stopAndUnloadAsync();
+      const uri = recording.getURI();
+      setRecording(null);
+      setIsRecording(false);
+      
+      if (uri && isVoiceChatMode) {
+        await handleVoiceChatSend(uri);
+      }
+    } catch (error) {
+      console.error('Voice chat stop error:', error);
+      setIsRecording(false);
+      setRecording(null);
+    }
+  }, [isRecording, recording, isVoiceChatMode, handleVoiceChatSend]);
 
   const handleCamera = useCallback(async () => {
     try {
@@ -446,8 +682,8 @@ export default function HomeScreen() {
   );
 
   const renderMessage = useCallback(({ item }: { item: Message }) => (
-    <MessageBubble message={item} onCopy={handleCopy} />
-  ), [handleCopy]);
+    <MessageBubble message={item} onCopy={handleCopy} onSaveImage={handleSaveImage} onShareImage={handleShareImage} />
+  ), [handleCopy, handleSaveImage, handleShareImage]);
 
   const renderDrawer = () => (
     <Modal visible={showDrawer} transparent animationType="none">
@@ -581,12 +817,24 @@ export default function HomeScreen() {
         {/* Voice Chat Mode Indicator */}
         {isVoiceChatMode && (
           <View style={styles.voiceChatIndicator}>
-            <View style={styles.voiceChatPulse}>
-              <Ionicons name="mic" size={24} color="#FFF" />
+            <View style={[styles.voiceChatPulse, isRecording && styles.voiceChatPulseActive]}>
+              <Ionicons name={isRecording ? 'mic' : 'ellipsis-horizontal'} size={24} color="#FFF" />
             </View>
-            <Text style={styles.voiceChatText}>Voice Chat Active</Text>
+            <View style={styles.voiceChatInfo}>
+              <Text style={styles.voiceChatText}>
+                {isRecording ? 'Listening...' : isLoading ? 'Thinking...' : 'Speaking...'}
+              </Text>
+              <Text style={styles.voiceChatSubtext}>
+                {isRecording ? 'Tap Send to send message' : 'Wait for response'}
+              </Text>
+            </View>
+            {isRecording && (
+              <TouchableOpacity onPress={handleVoiceChatStop} style={styles.voiceChatSendBtn}>
+                <Ionicons name="arrow-up" size={18} color="#FFF" />
+              </TouchableOpacity>
+            )}
             <TouchableOpacity onPress={handleVoiceChat} style={styles.voiceChatStop}>
-              <Text style={styles.voiceChatStopText}>Stop</Text>
+              <Text style={styles.voiceChatStopText}>End</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -720,7 +968,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  voiceChatText: { flex: 1, color: '#FFF', fontSize: FONTS.sizes.md, fontWeight: '600', marginLeft: SPACING.md },
+  voiceChatPulseActive: {
+    backgroundColor: 'rgba(255,82,82,0.5)',
+  },
+  voiceChatInfo: { flex: 1, marginLeft: SPACING.md },
+  voiceChatText: { color: '#FFF', fontSize: FONTS.sizes.md, fontWeight: '600' },
+  voiceChatSubtext: { color: 'rgba(255,255,255,0.7)', fontSize: FONTS.sizes.xs, marginTop: 2 },
+  voiceChatSendBtn: { 
+    backgroundColor: 'rgba(255,255,255,0.25)', 
+    width: 36, height: 36, borderRadius: 18, 
+    justifyContent: 'center', alignItems: 'center',
+    marginRight: SPACING.sm,
+  },
   voiceChatStop: { backgroundColor: 'rgba(255,255,255,0.2)', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 12 },
   voiceChatStopText: { color: '#FFF', fontWeight: '600' },
 
