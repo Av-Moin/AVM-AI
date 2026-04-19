@@ -290,7 +290,7 @@ export default function HomeScreen() {
     try {
       if (Platform.OS === 'web') {
         if (navigator.share) {
-          await navigator.share({ title: 'AVMAI Image', text: 'Check out this AI-generated image!' });
+          await navigator.share({ title: 'AVM AI Image', text: 'Check out this AI-generated image!' });
         }
         return;
       }
@@ -302,7 +302,7 @@ export default function HomeScreen() {
       
       const isAvailable = await Sharing.isAvailableAsync();
       if (isAvailable) {
-        await Sharing.shareAsync(fileUri, { mimeType: 'image/png', dialogTitle: 'Share AVMAI Image' });
+        await Sharing.shareAsync(fileUri, { mimeType: 'image/png', dialogTitle: 'Share AVM AI Image' });
       } else {
         Alert.alert('Sharing not available', 'Sharing is not available on this device.');
       }
@@ -775,7 +775,7 @@ export default function HomeScreen() {
           <View style={styles.headerCenter}>
             <Image source={{ uri: APP_LOGO }} style={styles.headerLogo} />
             <View>
-              <Text style={styles.headerTitle}>AVMAI</Text>
+              <Text style={styles.headerTitle}>AVM AI</Text>
               <Text style={styles.headerSubtitle}>AVM GPT 7.2</Text>
             </View>
           </View>
@@ -863,7 +863,7 @@ export default function HomeScreen() {
               <TextInput
                 ref={inputRef}
                 style={styles.input}
-                placeholder="Message AVMAI..."
+                placeholder="Message AVM AI..."
                 placeholderTextColor={COLORS.textMuted}
                 value={inputText}
                 onChangeText={setInputText}

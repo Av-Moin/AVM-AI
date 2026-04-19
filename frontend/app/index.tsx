@@ -108,7 +108,7 @@ export default function SplashScreen() {
             </Animated.View>
             
             <Animated.Text style={[styles.appName, { opacity: textOpacity }]}>
-              AVMAI
+              AVM AI
             </Animated.Text>
             <Animated.Text style={[styles.tagline, { opacity: textOpacity }]}>
               Your Intelligent Assistant

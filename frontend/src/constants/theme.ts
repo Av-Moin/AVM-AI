@@ -1,4 +1,4 @@
-// AVMAI Premium Theme
+// AVM AI Premium Theme
 export const COLORS = {
   // Background
   background: '#0A1929',

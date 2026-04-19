@@ -195,7 +195,7 @@ export default function LoginScreen() {
         {/* Top Section - Logo & Branding */}
         <View style={styles.topSection}>
           <AnimatedLogo size={110} showRings={true} showGlow={true} />
-          <Text style={styles.appName}>AVMAI</Text>
+          <Text style={styles.appName}>AVM AI</Text>
           <Text style={styles.tagline}>Your Intelligent Assistant</Text>
         </View>
 
