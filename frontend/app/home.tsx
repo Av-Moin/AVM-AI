@@ -216,6 +216,33 @@ export default function HomeScreen() {
     })();
   }, []);
 
+  // Load chat history from backend
+  useEffect(() => {
+    const loadHistory = async () => {
+      try {
+        const data = await apiClient.getChatHistory();
+        if (data.history && data.history.length > 0) {
+          const sessions: ChatSession[] = data.history.map((h: any) => ({
+            id: h.session_id,
+            title: h.messages?.[0]?.content?.substring(0, 30) || 'Chat',
+            preview: h.messages?.[0]?.content || '',
+            timestamp: new Date(h.updated_at),
+            messages: (h.messages || []).map((m: any, idx: number) => ({
+              id: `${h.session_id}_${idx}`,
+              role: m.role as 'user' | 'assistant',
+              content: m.content,
+            })),
+          }));
+          setChatSessions(sessions);
+        }
+      } catch (error) {
+        // Silently fail - user may not be authenticated
+        console.log('Could not load chat history');
+      }
+    };
+    loadHistory();
+  }, []);
+
   // Drawer animation
   useEffect(() => {
     Animated.spring(drawerAnim, {

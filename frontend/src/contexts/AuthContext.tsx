@@ -54,7 +54,22 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         return;
       }
 
-      // Verify with backend
+      // Check if it's an Apple Sign-In token (starts with "apple_")
+      if (storedToken.startsWith('apple_')) {
+        // Restore Apple user from local storage
+        const appleName = await AsyncStorage.getItem('apple_user_name') || 'Apple User';
+        const appleEmail = await AsyncStorage.getItem('apple_user_email') || 'Apple ID';
+        setUser({
+          user_id: storedToken,
+          name: appleName,
+          email: appleEmail,
+        });
+        setSessionToken(storedToken);
+        setIsLoading(false);
+        return;
+      }
+
+      // Verify with backend (Google/Emergent auth)
       const response = await fetch(`${API_URL}/api/auth/me`, {
         method: 'GET',
         headers: {
@@ -76,7 +91,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       }
     } catch (error) {
       console.error('Auth check error:', error);
-      setUser(null);
+      // On network error, try to restore from local storage
+      const storedToken = await AsyncStorage.getItem('session_token');
+      if (storedToken?.startsWith('apple_')) {
+        const appleName = await AsyncStorage.getItem('apple_user_name') || 'Apple User';
+        const appleEmail = await AsyncStorage.getItem('apple_user_email') || 'Apple ID';
+        setUser({ user_id: storedToken, name: appleName, email: appleEmail });
+        setSessionToken(storedToken);
+      } else {
+        setUser(null);
+      }
     } finally {
       setIsLoading(false);
     }

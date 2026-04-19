@@ -238,6 +238,44 @@ async def logout(request: Request, response: Response):
 
 # ============== HELPER FUNCTIONS ==============
 
+BLOCKED_PATTERNS = [
+    # Hate/harassment
+    r'\b(kill|murder|attack|bomb|shoot|stab|hurt|harm|torture|abuse)\s+(people|person|someone|them|him|her|children|kids|women|men|jews|muslims|christians|blacks|whites|asians|gays|trans)\b',
+    r'\b(hate|destroy|eliminate|exterminate)\s+(race|religion|ethnic|gender|group)\b',
+    # Violence/illegal
+    r'\b(how\s+to\s+(make|build|create)\s+(bomb|weapon|gun|explosive|poison|drug|meth))',
+    r'\b(how\s+to\s+(hack|steal|rob|kidnap|traffic))',
+    # Explicit sexual content
+    r'\b(porn|hentai|nude|naked|sex\s+scene|erotic|nsfw|xxx)\b',
+    r'\b(generate|create|make|draw)\s+(nude|naked|porn|nsfw|explicit|sexual)\b',
+]
+
+BLOCKED_KEYWORDS = [
+    'child porn', 'child abuse', 'cp ', 'terrorism', 'terrorist attack',
+    'suicide bomb', 'mass shooting', 'school shooting', 'hate crime',
+    'racial slur', 'make a weapon', 'build a bomb', 'cook meth',
+]
+
+SAFETY_RESPONSE = "I can't help with that request. I'm designed to be helpful, harmless, and honest. I'd be happy to help you with something else — would you like a different idea?"
+
+def check_content_safety(text: str) -> bool:
+    """Returns True if content is safe, False if it should be blocked"""
+    if not text:
+        return True
+    text_lower = text.lower().strip()
+    
+    # Check keyword blocklist
+    for keyword in BLOCKED_KEYWORDS:
+        if keyword in text_lower:
+            return False
+    
+    # Check regex patterns
+    for pattern in BLOCKED_PATTERNS:
+        if re.search(pattern, text_lower, re.IGNORECASE):
+            return False
+    
+    return True
+
 def strip_markdown(text: str) -> str:
     """Remove markdown formatting from text for clean display"""
     if not text:
@@ -313,6 +351,13 @@ async def chat(request: ChatRequest, req: Request):
     """AI Chat endpoint using OpenAI GPT-5.2 with conversation memory"""
     try:
         from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
+        
+        # Content safety check
+        if not check_content_safety(request.message):
+            return {
+                "response": SAFETY_RESPONSE,
+                "session_id": request.session_id or str(uuid.uuid4())
+            }
         
         # Get user if authenticated
         user_id = None
@@ -412,6 +457,15 @@ async def generate_image(request: ImageGenerateRequest, req: Request):
     """Generate image using Gemini Nano Banana"""
     try:
         from emergentintegrations.llm.chat import LlmChat, UserMessage
+        
+        # Content safety check for image prompts
+        if not check_content_safety(request.prompt):
+            return {
+                "success": False,
+                "error": SAFETY_RESPONSE,
+                "description": SAFETY_RESPONSE,
+                "session_id": request.session_id or str(uuid.uuid4())
+            }
         
         session_id = request.session_id or str(uuid.uuid4())
         
