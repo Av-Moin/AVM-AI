@@ -28,6 +28,7 @@ import * as FileSystem from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
 import * as Notifications from 'expo-notifications';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../src/contexts/AuthContext';
 import { apiClient } from '../src/utils/api';
 import { GradientBackground } from '../src/components/GradientBackground';
@@ -200,9 +201,10 @@ export default function HomeScreen() {
   const [recording, setRecording] = useState<Audio.Recording | null>(null);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [showDrawer, setShowDrawer] = useState(false);
-  const [isMuted, setIsMuted] = useState(false);
+  const [isMuted, setIsMuted] = useState(true);
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
   const [currentSessionId, setCurrentSessionId] = useState(`session_${Date.now()}`);
+  const [isRestoring, setIsRestoring] = useState(true);
   
   const drawerAnim = useRef(new Animated.Value(-SCREEN_WIDTH * 0.85)).current;
 
@@ -217,7 +219,52 @@ export default function HomeScreen() {
     })();
   }, []);
 
-  // Load chat history from backend
+  // Load saved messages and sessions from local storage on mount
+  useEffect(() => {
+    const restoreState = async () => {
+      try {
+        const savedMessages = await AsyncStorage.getItem('avm_current_messages');
+        const savedSessionId = await AsyncStorage.getItem('avm_current_session_id');
+        const savedSessions = await AsyncStorage.getItem('avm_chat_sessions');
+        
+        if (savedMessages) {
+          const parsed = JSON.parse(savedMessages);
+          if (parsed.length > 0) {
+            setMessages(parsed);
+          }
+        }
+        if (savedSessionId) {
+          setCurrentSessionId(savedSessionId);
+        }
+        if (savedSessions) {
+          const parsed = JSON.parse(savedSessions);
+          setChatSessions(parsed.map((s: any) => ({ ...s, timestamp: new Date(s.timestamp) })));
+        }
+      } catch (e) {
+        console.log('Could not restore chat state');
+      } finally {
+        setIsRestoring(false);
+      }
+    };
+    restoreState();
+  }, []);
+
+  // Save messages whenever they change
+  useEffect(() => {
+    if (messages.length > 0) {
+      AsyncStorage.setItem('avm_current_messages', JSON.stringify(messages));
+      AsyncStorage.setItem('avm_current_session_id', currentSessionId);
+    }
+  }, [messages, currentSessionId]);
+
+  // Save chat sessions whenever they change
+  useEffect(() => {
+    if (chatSessions.length > 0) {
+      AsyncStorage.setItem('avm_chat_sessions', JSON.stringify(chatSessions));
+    }
+  }, [chatSessions]);
+
+  // Load chat history from backend (supplement local data)
   useEffect(() => {
     const loadHistory = async () => {
       try {
@@ -234,11 +281,15 @@ export default function HomeScreen() {
               content: m.content,
             })),
           }));
-          setChatSessions(sessions);
+          setChatSessions(prev => {
+            // Merge: keep local sessions not in backend, add backend sessions
+            const existingIds = new Set(prev.map(s => s.id));
+            const newSessions = sessions.filter(s => !existingIds.has(s.id));
+            return [...prev, ...newSessions];
+          });
         }
       } catch (error) {
-        // Silently fail - user may not be authenticated
-        console.log('Could not load chat history');
+        console.log('Could not load chat history from server');
       }
     };
     loadHistory();
@@ -376,42 +427,49 @@ export default function HomeScreen() {
 
   const scheduleReminder = useCallback(async (task: string, time: string) => {
     try {
-      // Save to backend
-      await apiClient.createReminder(task, time);
+      // Save to backend (may fail if not authenticated - that's ok)
+      try {
+        await apiClient.createReminder(task, time);
+      } catch (e) {
+        console.log('Backend reminder save skipped (not authenticated)');
+      }
       
-      // Schedule local notification
+      // Save to local storage for persistence
+      try {
+        const existingReminders = await AsyncStorage.getItem('avm_reminders');
+        const reminders = existingReminders ? JSON.parse(existingReminders) : [];
+        reminders.push({ reminder_id: `local_${Date.now()}`, task, reminder_time: time, created_at: new Date().toISOString() });
+        await AsyncStorage.setItem('avm_reminders', JSON.stringify(reminders));
+      } catch (e) {
+        console.log('Local reminder save error:', e);
+      }
+      
+      // Schedule local notification with correct trigger format
       const triggerDate = new Date(time);
       const now = new Date();
       const secondsUntil = Math.max(1, Math.floor((triggerDate.getTime() - now.getTime()) / 1000));
       
       if (secondsUntil > 0) {
-        await Notifications.scheduleNotificationAsync({
-          content: {
-            title: 'AVM AI Reminder',
-            body: task,
-            sound: true,
-          },
-          trigger: { seconds: secondsUntil },
-        });
+        try {
+          await Notifications.scheduleNotificationAsync({
+            content: {
+              title: 'AVM AI Reminder',
+              body: task,
+              sound: true,
+            },
+            trigger: {
+              type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+              seconds: secondsUntil,
+            },
+          });
+        } catch (notifError) {
+          console.log('Notification scheduling error:', notifError);
+        }
       }
       
       Alert.alert('Reminder Set', `I'll remind you: "${task}" at ${triggerDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
     } catch (error) {
       console.error('Schedule reminder error:', error);
-      // Still try to schedule locally even if backend fails
-      try {
-        const triggerDate = new Date(time);
-        const secondsUntil = Math.max(1, Math.floor((triggerDate.getTime() - new Date().getTime()) / 1000));
-        if (secondsUntil > 0) {
-          await Notifications.scheduleNotificationAsync({
-            content: { title: 'AVM AI Reminder', body: task, sound: true },
-            trigger: { seconds: secondsUntil },
-          });
-          Alert.alert('Reminder Set', `I'll remind you: "${task}"`);
-        }
-      } catch (e) {
-        console.log('Local notification failed:', e);
-      }
     }
   }, []);
 
@@ -476,6 +534,8 @@ export default function HomeScreen() {
           id: `ai_${Date.now()}`,
           role: 'assistant',
           content: cleanedResponse,
+          // If user sent an image (for edit), show the original image alongside the response
+          imageUrl: imageToSend || undefined,
         };
 
         // Speak response if not muted
@@ -738,17 +798,63 @@ export default function HomeScreen() {
     }
   }, []);
 
-  const handleNewChat = useCallback(() => {
+  const handleNewChat = useCallback(async () => {
+    // Save current chat to sessions before clearing
+    if (messages.length > 0) {
+      const existingSession = chatSessions.find(s => s.id === currentSessionId);
+      if (!existingSession) {
+        const newSession: ChatSession = {
+          id: currentSessionId,
+          title: generateChatTitle(messages[0]?.content || 'Chat'),
+          preview: messages[0]?.content || '',
+          timestamp: new Date(),
+          messages: [...messages],
+        };
+        setChatSessions(prev => [newSession, ...prev]);
+      } else {
+        // Update existing session with latest messages
+        setChatSessions(prev => prev.map(s => 
+          s.id === currentSessionId ? { ...s, messages: [...messages] } : s
+        ));
+      }
+    }
+    
+    // Clear current chat and start fresh
+    const newSessionId = `session_${Date.now()}`;
     setMessages([]);
-    setCurrentSessionId(`session_${Date.now()}`);
+    setCurrentSessionId(newSessionId);
+    await AsyncStorage.setItem('avm_current_messages', JSON.stringify([]));
+    await AsyncStorage.setItem('avm_current_session_id', newSessionId);
     setShowDrawer(false);
-  }, []);
+  }, [messages, currentSessionId, chatSessions, generateChatTitle]);
 
-  const loadChatSession = useCallback((session: ChatSession) => {
+  const loadChatSession = useCallback(async (session: ChatSession) => {
+    // Save current chat first
+    if (messages.length > 0) {
+      const existingSession = chatSessions.find(s => s.id === currentSessionId);
+      if (!existingSession) {
+        const newSession: ChatSession = {
+          id: currentSessionId,
+          title: generateChatTitle(messages[0]?.content || 'Chat'),
+          preview: messages[0]?.content || '',
+          timestamp: new Date(),
+          messages: [...messages],
+        };
+        setChatSessions(prev => [newSession, ...prev]);
+      } else {
+        setChatSessions(prev => prev.map(s => 
+          s.id === currentSessionId ? { ...s, messages: [...messages] } : s
+        ));
+      }
+    }
+    
+    // Load selected session
     setMessages(session.messages);
     setCurrentSessionId(session.id);
+    await AsyncStorage.setItem('avm_current_messages', JSON.stringify(session.messages));
+    await AsyncStorage.setItem('avm_current_session_id', session.id);
     setShowDrawer(false);
-  }, []);
+  }, [messages, currentSessionId, chatSessions, generateChatTitle]);
 
   const handleLogout = useCallback(async () => {
     await logout();
@@ -895,7 +1001,7 @@ export default function HomeScreen() {
         </View>
 
         {/* Content */}
-        {messages.length === 0 ? (
+        {messages.length === 0 && !isRestoring ? (
           renderWelcome()
         ) : (
           <FlatList

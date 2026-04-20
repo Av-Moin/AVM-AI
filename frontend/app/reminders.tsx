@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GradientBackground } from '../src/components/GradientBackground';
 import { GlassCard } from '../src/components/GlassCard';
 import { apiClient } from '../src/utils/api';
@@ -43,8 +44,32 @@ export default function RemindersScreen() {
   const loadReminders = useCallback(async () => {
     try {
       setIsLoading(true);
-      const data = await apiClient.getReminders();
-      setReminders(data.reminders || []);
+      
+      // Try backend first
+      let allReminders: Reminder[] = [];
+      try {
+        const data = await apiClient.getReminders();
+        allReminders = data.reminders || [];
+      } catch (e) {
+        console.log('Backend reminders unavailable');
+      }
+      
+      // Also load from local storage
+      try {
+        const localData = await AsyncStorage.getItem('avm_reminders');
+        if (localData) {
+          const localReminders = JSON.parse(localData);
+          const existingIds = new Set(allReminders.map(r => r.reminder_id));
+          const newLocal = localReminders.filter((r: Reminder) => !existingIds.has(r.reminder_id));
+          allReminders = [...allReminders, ...newLocal];
+        }
+      } catch (e) {
+        console.log('Local reminders unavailable');
+      }
+      
+      // Sort by time
+      allReminders.sort((a, b) => new Date(a.reminder_time).getTime() - new Date(b.reminder_time).getTime());
+      setReminders(allReminders);
     } catch (error) {
       console.log('Could not load reminders');
     } finally {
@@ -72,14 +97,22 @@ export default function RemindersScreen() {
         onPress: async () => {
           try {
             await apiClient.deleteReminder(reminderId);
-            // Cancel the scheduled notification
-            await Notifications.cancelScheduledNotificationAsync(reminderId);
-            setReminders(prev => prev.filter(r => r.reminder_id !== reminderId));
-          } catch (error) {
-            console.error('Delete reminder error:', error);
-            // Still remove from local state
-            setReminders(prev => prev.filter(r => r.reminder_id !== reminderId));
+          } catch (e) {
+            console.log('Backend delete failed');
           }
+          // Also remove from local storage
+          try {
+            const localData = await AsyncStorage.getItem('avm_reminders');
+            if (localData) {
+              const localReminders = JSON.parse(localData).filter((r: Reminder) => r.reminder_id !== reminderId);
+              await AsyncStorage.setItem('avm_reminders', JSON.stringify(localReminders));
+            }
+          } catch (e) {}
+          // Cancel the scheduled notification
+          try {
+            await Notifications.cancelScheduledNotificationAsync(reminderId);
+          } catch (e) {}
+          setReminders(prev => prev.filter(r => r.reminder_id !== reminderId));
         },
       },
     ]);
