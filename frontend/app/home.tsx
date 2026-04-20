@@ -27,6 +27,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as FileSystem from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
+import * as Notifications from 'expo-notifications';
 import { useAuth } from '../src/contexts/AuthContext';
 import { apiClient } from '../src/utils/api';
 import { GradientBackground } from '../src/components/GradientBackground';
@@ -339,6 +340,81 @@ export default function HomeScreen() {
     }
   }, []);
 
+  // Parse reminder from AI response
+  const parseAndHandleReminder = useCallback(async (responseText: string) => {
+    const reminderMatch = responseText.match(/\[REMINDER\](.*?)\[\/REMINDER\]/s);
+    if (!reminderMatch) return responseText;
+    
+    try {
+      const reminderData = JSON.parse(reminderMatch[1]);
+      const cleanResponse = responseText.replace(/\[REMINDER\].*?\[\/REMINDER\]/s, '').trim();
+      
+      if (reminderData.suggested) {
+        // AI is suggesting a reminder - show accept/decline
+        Alert.alert(
+          'Set Reminder?',
+          `"${reminderData.task}" at ${new Date(reminderData.time).toLocaleString()}`,
+          [
+            { text: 'No Thanks', style: 'cancel' },
+            {
+              text: 'Set Reminder',
+              onPress: () => scheduleReminder(reminderData.task, reminderData.time),
+            },
+          ]
+        );
+      } else {
+        // User explicitly asked for a reminder
+        await scheduleReminder(reminderData.task, reminderData.time);
+      }
+      
+      return cleanResponse;
+    } catch (e) {
+      console.error('Parse reminder error:', e);
+      return responseText.replace(/\[REMINDER\].*?\[\/REMINDER\]/s, '').trim();
+    }
+  }, []);
+
+  const scheduleReminder = useCallback(async (task: string, time: string) => {
+    try {
+      // Save to backend
+      await apiClient.createReminder(task, time);
+      
+      // Schedule local notification
+      const triggerDate = new Date(time);
+      const now = new Date();
+      const secondsUntil = Math.max(1, Math.floor((triggerDate.getTime() - now.getTime()) / 1000));
+      
+      if (secondsUntil > 0) {
+        await Notifications.scheduleNotificationAsync({
+          content: {
+            title: 'AVM AI Reminder',
+            body: task,
+            sound: true,
+          },
+          trigger: { seconds: secondsUntil },
+        });
+      }
+      
+      Alert.alert('Reminder Set', `I'll remind you: "${task}" at ${triggerDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+    } catch (error) {
+      console.error('Schedule reminder error:', error);
+      // Still try to schedule locally even if backend fails
+      try {
+        const triggerDate = new Date(time);
+        const secondsUntil = Math.max(1, Math.floor((triggerDate.getTime() - new Date().getTime()) / 1000));
+        if (secondsUntil > 0) {
+          await Notifications.scheduleNotificationAsync({
+            content: { title: 'AVM AI Reminder', body: task, sound: true },
+            trigger: { seconds: secondsUntil },
+          });
+          Alert.alert('Reminder Set', `I'll remind you: "${task}"`);
+        }
+      } catch (e) {
+        console.log('Local notification failed:', e);
+      }
+    }
+  }, []);
+
   const handleSend = useCallback(async () => {
     const text = inputText.trim();
     if (!text && !selectedImage) return;
@@ -394,10 +470,12 @@ export default function HomeScreen() {
         // Build conversation history for context memory
         const history = messages.map(m => ({ role: m.role, content: m.content }));
         const response = await apiClient.chat(text, currentSessionId, imageBase64, history);
+        // Parse and handle any reminder in the response
+        const cleanedResponse = await parseAndHandleReminder(response.response);
         aiMessage = {
           id: `ai_${Date.now()}`,
           role: 'assistant',
-          content: response.response,
+          content: cleanedResponse,
         };
 
         // Speak response if not muted
@@ -771,6 +849,10 @@ export default function HomeScreen() {
               </ScrollView>
 
               <View style={[styles.drawerBottom, { paddingBottom: insets.bottom + SPACING.md }]}>
+                <TouchableOpacity style={styles.drawerBottomItem} onPress={() => { setShowDrawer(false); router.push('/reminders'); }}>
+                  <Ionicons name="alarm-outline" size={22} color={COLORS.primary} />
+                  <Text style={styles.drawerBottomText}>Reminders</Text>
+                </TouchableOpacity>
                 <TouchableOpacity style={styles.drawerBottomItem} onPress={() => { setShowDrawer(false); router.push('/profile'); }}>
                   <Ionicons name="person-outline" size={22} color={COLORS.primary} />
                   <Text style={styles.drawerBottomText}>Profile</Text>

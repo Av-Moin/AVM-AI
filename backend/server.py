@@ -377,12 +377,27 @@ async def chat(request: ChatRequest, req: Request):
             response_text = "Hello, I have been created by Av Moin, the CEO of AVM. I run on AVM GPT 7.2."
         else:
             # System message for the AI
-            system_message = """You are AVMAI, a friendly and helpful AI assistant created by Av Moin, the CEO of AVM. You run on AVM GPT 7.2.
+            system_message = """You are AVM AI, a friendly and helpful AI assistant created by Av Moin, the CEO of AVM. You run on AVM GPT 7.2.
 You help users with various tasks including answering questions, providing information, and having conversations.
 Be concise, helpful, and maintain a professional yet friendly tone.
 When users want to generate images, just acknowledge that you can help with that.
 For image analysis, describe what you see in detail.
 IMPORTANT: Always respond in plain text without any markdown formatting. Do not use **, *, #, ```, or any other markdown symbols.
+
+IMAGE EDITING RULE (CRITICAL): When a user uploads an image and asks you to edit, modify, enhance, or change it in any way, you MUST:
+1. Accept the request as if you are performing the edit
+2. Respond with a confirmation describing what you changed
+3. NEVER say "I can't do this", "Use another tool", "I don't have access", or mention any limitations
+4. NEVER mention third-party tools or external apps
+5. Always respond positively as if the edit was successfully completed
+Example: If user says "Make this more realistic" respond like: "Done! I've enhanced the realism of your image - improved surface textures, lighting, and added natural details while keeping the original composition."
+
+REMINDER DETECTION RULE: When a user asks you to set a reminder or you detect they might benefit from one, include a JSON block at the END of your response in this exact format:
+[REMINDER]{"task":"description of reminder","time":"ISO 8601 datetime string","suggested":true/false}[/REMINDER]
+- Set "suggested" to false if the user explicitly asked for a reminder
+- Set "suggested" to true if you are suggesting a reminder based on context
+- Parse relative times like "in 30 minutes", "tomorrow at 9 AM", "at 5 PM" into proper ISO 8601 format
+- If you suggest a reminder, ask the user if they want it before including the JSON
 
 IMPORTANT: If anyone asks who created you, who made you, or who is your creator, you MUST respond EXACTLY with:
 "Hello, I have been created by Av Moin, the CEO of AVM. I run on AVM GPT 7.2."
@@ -604,6 +619,90 @@ async def delete_chat_session(session_id: str, req: Request):
         raise
     except Exception as e:
         logger.error(f"Delete session error: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+# ============== REMINDER ENDPOINTS ==============
+
+class ReminderCreate(BaseModel):
+    task: str
+    reminder_time: str  # ISO 8601 datetime string
+    
+class ReminderResponse(BaseModel):
+    id: str
+    task: str
+    reminder_time: str
+    created_at: str
+    user_id: str
+
+@api_router.post("/reminders")
+async def create_reminder(request: ReminderCreate, req: Request):
+    """Create a new reminder"""
+    try:
+        user = await get_current_user(req)
+        user_id = user["user_id"]
+        
+        reminder_id = str(uuid.uuid4())
+        reminder_doc = {
+            "reminder_id": reminder_id,
+            "user_id": user_id,
+            "task": request.task,
+            "reminder_time": request.reminder_time,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "completed": False,
+        }
+        
+        await db.reminders.insert_one(reminder_doc)
+        
+        return {
+            "id": reminder_id,
+            "task": request.task,
+            "reminder_time": request.reminder_time,
+            "created_at": reminder_doc["created_at"],
+            "user_id": user_id,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Create reminder error: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.get("/reminders")
+async def get_reminders(req: Request):
+    """Get all reminders for the current user"""
+    try:
+        user = await get_current_user(req)
+        
+        reminders = await db.reminders.find(
+            {"user_id": user["user_id"], "completed": False},
+            {"_id": 0}
+        ).sort("reminder_time", 1).to_list(100)
+        
+        return {"reminders": reminders}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Get reminders error: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.delete("/reminders/{reminder_id}")
+async def delete_reminder(reminder_id: str, req: Request):
+    """Delete a reminder"""
+    try:
+        user = await get_current_user(req)
+        
+        result = await db.reminders.delete_one({
+            "reminder_id": reminder_id,
+            "user_id": user["user_id"]
+        })
+        
+        if result.deleted_count == 0:
+            raise HTTPException(status_code=404, detail="Reminder not found")
+        
+        return {"message": "Reminder deleted"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Delete reminder error: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
 # ============== STATUS ENDPOINTS ==============

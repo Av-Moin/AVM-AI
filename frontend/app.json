@@ -70,6 +70,13 @@
           "savePhotosPermission": "Save AI-generated images to gallery",
           "isAccessMediaLocationEnabled": true
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/icon.png",
+          "color": "#00D4FF"
+        }
       ]
     ],
     "experiments": {

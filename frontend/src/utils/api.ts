@@ -122,6 +122,40 @@ class ApiClient {
 
     return response.json();
   }
+
+  async getReminders() {
+    const headers = await this.getHeaders();
+    const response = await fetch(`${this.baseUrl}/reminders`, {
+      method: 'GET',
+      headers,
+      credentials: 'include',
+    });
+    if (!response.ok) throw new Error('Failed to get reminders');
+    return response.json();
+  }
+
+  async createReminder(task: string, reminderTime: string) {
+    const headers = await this.getHeaders();
+    const response = await fetch(`${this.baseUrl}/reminders`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ task, reminder_time: reminderTime }),
+      credentials: 'include',
+    });
+    if (!response.ok) throw new Error('Failed to create reminder');
+    return response.json();
+  }
+
+  async deleteReminder(reminderId: string) {
+    const headers = await this.getHeaders();
+    const response = await fetch(`${this.baseUrl}/reminders/${reminderId}`, {
+      method: 'DELETE',
+      headers,
+      credentials: 'include',
+    });
+    if (!response.ok) throw new Error('Failed to delete reminder');
+    return response.json();
+  }
 }
 
 export const apiClient = new ApiClient();
